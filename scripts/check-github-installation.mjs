@@ -1,8 +1,13 @@
 // GitHub App のインストール ID を保存・取得できるか確かめる。
 // 実行方法: npm run github:installation:check
 
-import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
+import assert from "node:assert/strict";
+import { getSupabase } from "../lib/supabase.ts";
+import {
+  saveInstallationId,
+  getInstallationId,
+} from "../lib/github-installation.ts";
 
 const url = process.env.SUPABASE_URL;
 const secretKey = process.env.SUPABASE_SECRET_KEY;
@@ -17,7 +22,7 @@ if (!Number.isSafeInteger(installationId) || installationId <= 0) {
   console.error("NG: INstallation IDが正しくありません");
   process.exit(1);
 }
-const supabase = createClient(url, secretKey);
+const supabase = getSupabase();
 const testUserId = `github-check-${randomUUID()}`;
 let created = false;
 
@@ -32,36 +37,32 @@ try {
   created = true;
   console.log("OK: テスト用ユーザーを作成できる");
 
-  //2Installation IDを保存
-  const { error: updateError } = await supabase
-    .from("users")
-    .update({ github_installation_id: installationId })
-    .eq("id", testUserId)
-    .is("github_installation_id", null)
-    .select("id")
-    .single();
+  //2未連携の場合nullが返ってくることを確認
+  assert.equal(await getInstallationId(testUserId), null);
+  console.log("OK: 未連携の場合はnullが返る");
 
-  if (updateError) throw updateError;
+  //3Installation IDを保存
+  await saveInstallationId(testUserId, installationId);
   console.log("OK: Installation IDを保存できる");
 
-  //3Installation IDを取得
-  const { data, error: selectError } = await supabase
-    .from("users")
-    .select("github_installation_id")
-    .eq("id", testUserId)
-    .single();
-
-  if (selectError) throw selectError;
-
-  if (data.github_installation_id !== installationId) {
-    throw new Error("Installation IDが一致しません");
-  }
+  //4Installation IDの取得
+  const savedInstallationId = await getInstallationId(testUserId);
+  assert.equal(savedInstallationId, installationId);
   console.log("OK: Installation IDを取得できる");
+
+  //52回目の保存が失敗することを確認
+  await assert.rejects(
+    () => saveInstallationId(testUserId, installationId),
+    /Installation IDの保存に失敗しました/,
+  );
+  //保存済みのInstallation IDが変更されていないか確認
+  assert.equal(await getInstallationId(testUserId), installationId);
+  console.log("OK: 2回目の保存は失敗する");
 } catch (error) {
   console.error(`NG: ${error.message}`);
   process.exitCode = 1;
 } finally {
-  //4テスト用ユーザー削除
+  //6テストユーザー削除
   if (created) {
     const { error: deleteError } = await supabase
       .from("users")
@@ -78,5 +79,5 @@ try {
   }
 }
 if (!process.exitCode) {
-  console.log("すべてOK。Installation IDを保存・取得しました");
+  console.log("すべてOK。Installation IDの動作確認に成功しました。");
 }

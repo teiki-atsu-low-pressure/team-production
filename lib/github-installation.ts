@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getSupabase } from "./supabase";
+import { getSupabase } from "./supabase.ts";
 
 /*ユーザーのGitHub AppのインストールIDを保存。
  * 呼び出し元でユーザー認証とインストールの所有権を確認。
@@ -24,6 +24,7 @@ export async function saveInstallationId(
       github_installation_id: installationId,
     })
     .eq("id", userId)
+    //再連携を対象外とするため2回目の保存は失敗
     .is("github_installation_id", null)
     .select("id")
     .single();

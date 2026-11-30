@@ -84,6 +84,8 @@ npm run dev
 | `npm run build` | 本番用にビルドする（ビルドが通るかの確認に使う） |
 | `npm run db:check` | Supabase に接続できているか確かめる |
 | `npm run quest:check -- <owner>/<repo> <クエストID>` | リポジトリがクエストを達成しているかを判定する（下を参照） |
+| `npm run github:check` | GitHub App の認証とアクセス可能なリポジトリを確認する |
+| `npm run github:installation:check` | Installation ID の保存・取得処理を確認する |
 
 ### CI（自動チェック）
 
@@ -92,6 +94,28 @@ PR を出すと、GitHub Actions が `lint`・`typecheck`・`format:check` を�
 - 結果は PR 画面の下のほうに表示される。✕ が付いたら「Details」から、どのチェックで失敗したかを確かめる
 - 書式チェックで失敗したら、`npm run format` を実行してコミットし直す
 - PR を出す前に、手元で同じ 3 つを実行しておくと安心
+
+### GitHub App の動作確認
+
+`.env.local` に以下の環境変数を設定する。
+
+- `GITHUB_APP_ID`
+- `GITHUB_APP_PRIVATE_KEY`
+- `GITHUB_APP_INSTALLATION_ID`
+
+GitHub App の認証を確認する。
+
+    npm run github:check
+
+Installation ID の保存・取得処理を確認する。
+
+    npm run github:installation:check
+
+保存・取得の確認では Supabase に接続し、テスト用ユーザーを作成する。
+確認終了後、テスト用ユーザーは削除する。
+
+確認スクリプトでは、`server-only` を使用しているサーバー側の関数を
+Node.js から直接呼び出すため、`--conditions=react-server` を指定している。
 
 ### クエストの達成判定を手元で試す
 

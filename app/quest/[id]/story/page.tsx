@@ -1,5 +1,5 @@
 import { QuestAccess } from "@/app/quest/quest-access";
-export default function QuestPage() {
+export default function StoryPage() {
   return (
     <QuestAccess>
       <main style={{ padding: "2rem" }}>

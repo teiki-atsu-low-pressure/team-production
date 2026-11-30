@@ -1,3 +1,4 @@
+import "server-only";
 import { App, Octokit } from "octokit";
 
 //GitHub Appの認証情報を取得

@@ -6,7 +6,7 @@ import { getSupabase } from "./supabase";
  * 呼び出し元でユーザー認証とインストールの所有権を確認。
  */
 
-export async function savaInstallationId(
+export async function saveInstallationId(
   userId: string,
   installationId: number,
 ): Promise<void> {
@@ -45,7 +45,7 @@ export async function getInstallationId(
   const supabase = getSupabase();
 
   const { data, error } = await supabase
-    .from("user")
+    .from("users")
     .select("github_installation_id")
     .eq("id", userId)
     .single();

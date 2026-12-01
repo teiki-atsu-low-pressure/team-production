@@ -1,4 +1,4 @@
-export default function QuestPage() {
+export default function MyPage() {
   return (
     <main style={{ padding: "2rem" }}>
       <h1>マイページ画面</h1>

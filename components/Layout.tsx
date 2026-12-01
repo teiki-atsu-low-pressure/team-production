@@ -3,16 +3,11 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import Image from "next/image";
 
 type IconName = "home" | "flag" | "search" | "user";
 
-function Icon({
-  name,
-  size = 18,
-}: {
-  name: IconName;
-  size?: number;
-}) {
+function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, ReactNode> = {
     home: (
       <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z" />
@@ -139,7 +134,7 @@ export function Layout({
             textDecoration: "none",
           }}
         >
-          <img
+          <Image
             src="/images/team_icon.png"
             alt="GitBuddy"
             style={{

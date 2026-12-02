@@ -28,7 +28,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {/* TODO: 結合テスト時にClerk認証を有効化する /}
         {/ <ClerkProvider>{children}</ClerkProvider> */}
         {children}
-
       </body>
     </html>
   );

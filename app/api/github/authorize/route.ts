@@ -34,8 +34,10 @@ export async function GET() {
       path: "/api/github/callback",
     };
     //コールバック時に使用する情報を保存
+    response.cookies.set("github_oauth_state", state, cookieOptions);
     response.cookies.set("github_oauth_verifier", codeVerifier, cookieOptions);
     response.cookies.set("github_oauth_user_id", userId, cookieOptions);
+
     return response;
   } catch {
     return NextResponse.json(

@@ -10,13 +10,23 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "db:check": "node --env-file-if-exists=.env.local scripts/check-db.mjs",
+    "quest:check": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-quest.ts",
+    "github:installation:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-installation.mjs",
+    "github:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github.ts",
+    "repo:create": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/create-practice-repo.ts"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.10.10",
+    "@supabase/supabase-js": "^2.119.1",
     "next": "16.4.5",
+    "octokit": "^5.0.5",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",

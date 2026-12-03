@@ -171,10 +171,7 @@ export default function HomePage() {
             <div className="flex items-center gap-6 my-1">
               {/* 円形プログレスバー */}
               <div className="relative w-[114px] h-[114px] shrink-0 flex items-center justify-center">
-                <svg
-                  className="w-full h-full -rotate-90"
-                  viewBox="0 0 114 114"
-                >
+                <svg className="w-full h-full -rotate-90" viewBox="0 0 114 114">
                   <circle
                     cx="57"
                     cy="57"
@@ -187,9 +184,7 @@ export default function HomePage() {
                     cx="57"
                     cy="57"
                     r={radius}
-                    stroke={
-                      chapterStatus.isAllCleared ? "#10b981" : "#5b95fa"
-                    }
+                    stroke={chapterStatus.isAllCleared ? "#10b981" : "#5b95fa"}
                     strokeWidth="11"
                     strokeDasharray={circumference}
                     strokeDashoffset={strokeDashoffset}

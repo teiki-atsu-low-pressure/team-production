@@ -109,7 +109,7 @@ export function markQuestCompleted(questId: string): string[] {
 export function calculateProgress(completedIds: string[]) {
   const total = ALL_QUESTS.length;
   const completedCount = ALL_QUESTS.filter((q) =>
-    completedIds.includes(q.id)
+    completedIds.includes(q.id),
   ).length;
   const percent = total === 0 ? 0 : Math.round((completedCount / total) * 100);
 

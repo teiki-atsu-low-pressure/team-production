@@ -86,6 +86,7 @@ npm run dev
 | `npm run quest:check -- <owner>/<repo> <クエストID>` | リポジトリがクエストを達成しているかを判定する（下を参照） |
 | `npm run github:check` | GitHub App の認証とアクセス可能なリポジトリを確認する |
 | `npm run github:installation:check` | Installation ID の保存・取得処理を確認する |
+| `npm run github:token:refresh:check` | 期限切れのユーザーアクセストークンを更新する処理を確認する（テスト用ユーザーを作り、最後に消す） |
 | `npm run repo:create -- <owner>/<テンプレート>` | テンプレートから練習用リポジトリを作る（下を参照） |
 
 ### CI（自動チェック）

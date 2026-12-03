@@ -63,6 +63,21 @@ export function getGitHubAuthorizeUrl(
 
   return url.toString();
 }
+/**
+ * GitHub がトークンの発行を断ったとき（レスポンスの error に理由が入っているとき）に投げる。
+ * 通信の失敗とは分けて、呼ぶ側が理由（code）で対応を変えられるようにする。
+ * 例: bad_refresh_token（リフレッシュトークンが切れた・使用済み・取り消された）
+ */
+export class GitHubTokenError extends Error {
+  readonly code: string;
+
+  constructor(code: string) {
+    super("GitHubの認証に失敗しました");
+    this.name = "GitHubTokenError";
+    this.code = code;
+  }
+}
+
 //GitHubにトークンの取得・更新リクエストを送信
 async function requestToken(params: URLSearchParams): Promise<GitHubUserToken> {
   const { clientId, clientSecret } = getOAuthConfig();
@@ -86,7 +101,7 @@ async function requestToken(params: URLSearchParams): Promise<GitHubUserToken> {
   const data = (await response.json()) as GitHubTokenResponse;
 
   if (data.error) {
-    throw new Error("GitHubの認証に失敗しました");
+    throw new GitHubTokenError(data.error);
   }
 
   //必要なトークン情報が取得できているか確認

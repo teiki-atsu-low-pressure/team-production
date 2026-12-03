@@ -241,7 +241,29 @@ export default function HomePage() {
           </div>
         </Link>
 
-        
+        {/* 中央：用語集クイック検索バー（入力またはクリックで用語集へ移動） */}
+        <form
+          onSubmit={handleSearchSubmit}
+          className="hidden sm:flex items-center justify-between w-full max-w-[380px] px-4 py-2 rounded-full bg-white/95 hover:bg-white focus-within:bg-white border border-blue-200/80 focus-within:border-[#4c86f7] focus-within:ring-2 focus-within:ring-[#4c86f7]/20 shadow-[0_2px_8px_rgba(30,58,138,0.04)] transition"
+        >
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
+            <Icons.Search className="w-4 h-4 text-[#4c86f7] shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="わからないGit用語を調べる..."
+              aria-label="Git用語を検索"
+              className="w-full bg-transparent text-[13.5px] font-bold text-[#1e3a8a] placeholder-[#7d92bd] focus:outline-none"
+            />
+          </div>
+          <Link
+            href="/study"
+            className="ml-2 px-2.5 py-0.5 rounded-md bg-[#eef4fe] hover:bg-[#dce8fc] text-[#3b76f6] text-[11.5px] font-extrabold shrink-0 transition"
+          >
+            用語集
+          </Link>
+        </form>
 
         {/* 右側：ユーザープロフィールアイコン（GitHub連携ページへ） */}
         <Link

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "@/components/Layout";
@@ -93,16 +93,20 @@ export default function HomePage() {
 
   // 初回マウント時に localStorage から進捗・GitHub連携状態を読み込む
   useEffect(() => {
-    setCompletedIds(getCompletedQuestIds());
+    const loadSavedState = async () => {
+      setCompletedIds(getCompletedQuestIds());
 
-    try {
-      const linked = window.localStorage.getItem(GITHUB_LINK_STORAGE_KEY);
-      if (linked === "true") {
-        setIsGitHubLinked(true);
+      try {
+        const linked = window.localStorage.getItem(GITHUB_LINK_STORAGE_KEY);
+        if (linked === "true") {
+          setIsGitHubLinked(true);
+        }
+      } catch {
+        // 読み込み失敗時はデフォルト値を使用
       }
-    } catch {
-      // 読み込み失敗時はデフォルト値を使用
-    }
+    };
+
+    void loadSavedState();
   }, []);
 
   // 全9章の進捗率と、進捗に応じた表示ステータスを取得

@@ -12,7 +12,6 @@ import {
 
 type IconProps = { className?: string };
 
-const MEMO_STORAGE_KEY = "gitbuddy_daily_memo";
 const GITHUB_LINK_STORAGE_KEY = "gitbuddy_github_linked";
 
 /**
@@ -70,11 +69,6 @@ const Icons = {
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
     </svg>
   ),
-  Pencil: ({ className = "w-5 h-5" }: IconProps) => (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-      <path d="M21.731 2.269a2.625 2.625 0 0 0-3.712 0l-1.157 1.157 3.712 3.712 1.157-1.157a2.625 2.625 0 0 0 0-3.712ZM19.513 8.199l-3.712-3.712-12.15 12.15a5.25 5.25 0 0 0-1.32 2.214l-.8 2.685a.75.75 0 0 0 .933.933l2.685-.8a5.25 5.25 0 0 0 2.214-1.32L19.513 8.2Z" />
-    </svg>
-  ),
   ChevronRight: ({ className = "w-4 h-4" }: IconProps) => (
     <svg
       viewBox="0 0 24 24"
@@ -97,26 +91,11 @@ export default function HomePage() {
   // GitHub連携状態（localStorage と連動）
   const [isGitHubLinked, setIsGitHubLinked] = useState(false);
 
-  // 今日の学習メモ（localStorage に保存して保持）
-  const [memoLine1, setMemoLine1] = useState("一歩ずつで大丈夫。");
-  const [memoLine2, setMemoLine2] = useState("一緒に頑張ろう！");
-  const [isEditingMemo, setIsEditingMemo] = useState(false);
-
-  // 初回マウント時に localStorage から進捗・メモ・GitHub連携状態を読み込む
+  // 初回マウント時に localStorage から進捗・GitHub連携状態を読み込む
   useEffect(() => {
     setCompletedIds(getCompletedQuestIds());
 
     try {
-      const savedMemo = window.localStorage.getItem(MEMO_STORAGE_KEY);
-      if (savedMemo) {
-        const parsed = JSON.parse(savedMemo) as {
-          line1?: string;
-          line2?: string;
-        };
-        if (parsed.line1 !== undefined) setMemoLine1(parsed.line1);
-        if (parsed.line2 !== undefined) setMemoLine2(parsed.line2);
-      }
-
       const linked = window.localStorage.getItem(GITHUB_LINK_STORAGE_KEY);
       if (linked === "true") {
         setIsGitHubLinked(true);
@@ -125,15 +104,6 @@ export default function HomePage() {
       // 読み込み失敗時はデフォルト値を使用
     }
   }, []);
-
-  // メモ編集完了時に localStorage へ保存
-  const handleSaveMemo = () => {
-    setIsEditingMemo(false);
-    window.localStorage.setItem(
-      MEMO_STORAGE_KEY,
-      JSON.stringify({ line1: memoLine1, line2: memoLine2 })
-    );
-  };
 
   // 全9章の進捗率と、進捗に応じた表示ステータスを取得
   const { total, completedCount, percent, nextQuest } =
@@ -178,7 +148,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* ダッシュボード4枚カードグリッド（2x2構成） */}
+        {/* ダッシュボードカードグリッド */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           {/* 左上：現在の進捗カード（全9章の完了数・達成率と連動） */}
           <section className="lg:col-span-6 bg-white/92 backdrop-blur-md rounded-[22px] border border-white shadow-[0_4px_20px_rgba(30,58,138,0.05)] hover:shadow-[0_8px_28px_rgba(30,58,138,0.09)] transition-shadow duration-300 px-6 py-5 flex flex-col justify-between">
@@ -311,96 +281,8 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* 左下：今日の学習メモカード */}
-          <section className="lg:col-span-6 bg-white/92 backdrop-blur-md rounded-[22px] border border-white shadow-[0_4px_20px_rgba(30,58,138,0.05)] hover:shadow-[0_8px_28px_rgba(30,58,138,0.09)] transition-shadow duration-300 px-6 py-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <Icons.Pencil className="w-5 h-5 text-[#2d54a8]" />
-                <h3 className="text-[18px] font-black text-[#1e3a8a]">
-                  今日の学習メモ
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  isEditingMemo ? handleSaveMemo() : setIsEditingMemo(true)
-                }
-                className="text-[12.5px] font-bold text-[#3b76f6] hover:underline cursor-pointer"
-              >
-                {isEditingMemo ? "保存する" : "編集"}
-              </button>
-            </div>
-
-            <div className="relative flex-1 min-h-[96px] rounded-2xl bg-gradient-to-r from-[#f8faff] via-[#f2f6ff] to-[#eef3fe] border border-blue-100/90 px-6 py-3 flex items-center justify-center overflow-hidden">
-              {isEditingMemo ? (
-                <div className="relative z-10 flex flex-col gap-1.5 w-full max-w-[300px] pr-14">
-                  <input
-                    type="text"
-                    value={memoLine1}
-                    onChange={(e) => setMemoLine1(e.target.value)}
-                    maxLength={25}
-                    className="bg-white border border-blue-300 rounded-lg px-3 py-1 text-[14px] font-extrabold text-[#1e3a8a] focus:outline-none focus:ring-2 focus:ring-[#528ef8]"
-                  />
-                  <input
-                    type="text"
-                    value={memoLine2}
-                    onChange={(e) => setMemoLine2(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") handleSaveMemo();
-                    }}
-                    maxLength={25}
-                    className="bg-white border border-blue-300 rounded-lg px-3 py-1 text-[14px] font-extrabold text-[#1e3a8a] focus:outline-none focus:ring-2 focus:ring-[#528ef8]"
-                  />
-                </div>
-              ) : (
-                <p
-                  onClick={() => setIsEditingMemo(true)}
-                  title="クリックしてメモを編集"
-                  className="relative z-10 text-[18px] font-extrabold text-[#3c60ad] tracking-wider leading-[1.6] text-center -rotate-1 cursor-pointer hover:text-[#234592] transition-colors pr-12"
-                >
-                  {memoLine1}
-                  <br />
-                  <span className="inline-block pl-12">{memoLine2}</span>
-                </p>
-              )}
-
-              {/* 右下の猫キャラクター線画イラスト */}
-              <svg
-                viewBox="0 0 96 68"
-                className="w-24 h-16 absolute right-4 bottom-0 text-[#496bb5] pointer-events-none"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path
-                  d="M16 67 C16 49, 20 39, 23 32 L21 13 L36 24 C42 22, 50 22, 56 24 L71 13 L69 32 C72 39, 76 49, 76 67"
-                  fill="#ffffff"
-                />
-                <circle
-                  cx="35"
-                  cy="41"
-                  r="2.2"
-                  fill="currentColor"
-                  stroke="none"
-                />
-                <circle
-                  cx="57"
-                  cy="41"
-                  r="2.2"
-                  fill="currentColor"
-                  stroke="none"
-                />
-                <path d="M41 45 Q43.5 49 46 45 Q48.5 49 51 45" />
-                <line x1="78" y1="22" x2="86" y2="15" strokeWidth="2.2" />
-                <line x1="81" y1="31" x2="90" y2="30" strokeWidth="2.2" />
-              </svg>
-            </div>
-          </section>
-
-          {/* 右下：学習サポートカード（用語集・全9章クエスト一覧への入口） */}
-          <section className="lg:col-span-6 bg-white/92 backdrop-blur-md rounded-[22px] border border-white shadow-[0_4px_20px_rgba(30,58,138,0.05)] hover:shadow-[0_8px_28px_rgba(30,58,138,0.09)] transition-shadow duration-300 px-6 py-5 flex flex-col justify-between">
+          {/* 下段：学習サポートカード（用語集・全9章クエスト一覧への入口） */}
+          <section className="lg:col-span-12 bg-white/92 backdrop-blur-md rounded-[22px] border border-white shadow-[0_4px_20px_rgba(30,58,138,0.05)] hover:shadow-[0_8px_28px_rgba(30,58,138,0.09)] transition-shadow duration-300 px-6 py-5 flex flex-col justify-between">
             <div className="flex items-center gap-2 mb-3">
               <Icons.Settings className="w-5 h-5 text-[#2d54a8]" />
               <h3 className="text-[18px] font-black text-[#1e3a8a]">
@@ -408,7 +290,7 @@ export default function HomePage() {
               </h3>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-[#f5f8ff] border border-blue-100/90">
                 <span className="text-[14.5px] font-extrabold text-[#1e3a8a]">
                   Git用語集で調べる

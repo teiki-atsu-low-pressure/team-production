@@ -13,8 +13,10 @@ export default function LoginPage() {
     </main>
   );
 }*/
+
 import Link from "next/link";
 import React from "react";
+import Image from "next/image";
 
 /* 行先がquestになっているので、そこは変更する必要があるかも。 */
 export default function LoginPage() {
@@ -362,9 +364,11 @@ export default function LoginPage() {
       {/* ヘッダー */}
       <header className="gb-header">
         <Link href="/" className="gb-brand">
-          <img
+          <Image
             src="/images/team_icon.png"
             alt="GitBuddy ロゴ"
+            width={56}
+            height={56}
             className="gb-brand-logo"
           />
 
@@ -399,9 +403,11 @@ export default function LoginPage() {
           {/* GitBuddyとGitHubの連携表示 */}
           <div className="gb-link-banner">
             <div className="gb-link-item">
-              <img
+              <Image
                 src="/images/team_icon.png"
                 alt="GitBuddy"
+                width={52}
+                height={52}
                 className="gb-link-logo-img"
               />
               <span className="gb-link-text-blue">GitBuddy</span>

@@ -2,7 +2,22 @@ import "server-only";
 
 import { getSupabase } from "./supabase.ts";
 import { encryptToken, decryptToken } from "./encryption.ts";
-import type { GitHubUserToken } from "./github-oauth.ts";
+import {
+  GitHubTokenError,
+  refreshGitHubToken,
+  type GitHubUserToken,
+} from "./github-oauth.ts";
+
+/** アクセストークンの期限がこれより近ければ、使う前に更新する */
+const REFRESH_MARGIN_MS = 5 * 60 * 1000;
+
+/** getValidGitHubUserToken の結果 */
+export type ValidGitHubUserToken =
+  | { status: "ok"; accessToken: string }
+  /** まだ GitHub と連携していない */
+  | { status: "not_linked" }
+  /** リフレッシュトークンが切れた・取り消されたため、連携し直してもらう必要がある */
+  | { status: "relink_required" };
 
 //GitHubユーザーIDを含むトークン情報
 export type GitHubUserTokenData = GitHubUserToken & {
@@ -68,4 +83,80 @@ export async function getGitHubUserToken(
     expiresAt: data.expires_at,
     refreshTokenExpiresAt: data.refresh_token_expires_at,
   };
+}
+
+//更新したトークン情報で、保存済みの行を暗号化して書き換える
+//一度使ったリフレッシュトークンは無効になるため、更新したら必ず呼ぶ
+export async function updateGitHubUserToken(
+  userId: string,
+  token: GitHubUserToken,
+): Promise<void> {
+  if (!userId) {
+    throw new Error("ユーザーIDがありません");
+  }
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("github_user_tokens")
+    .update({
+      access_token: encryptToken(token.accessToken),
+      refresh_token: encryptToken(token.refreshToken),
+      expires_at: token.expiresAt,
+      refresh_token_expires_at: token.refreshTokenExpiresAt,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("user_id", userId)
+    .select("user_id");
+  if (error) {
+    throw new Error("GitHubトークンの更新に失敗しました");
+  }
+  if (data.length === 0) {
+    throw new Error("更新するGitHubトークンがありません");
+  }
+}
+
+function isExpiringSoon(expiresAt: string): boolean {
+  return Date.parse(expiresAt) - Date.now() <= REFRESH_MARGIN_MS;
+}
+
+/**
+ * API から GitHub を呼ぶときに使う、有効なアクセストークンを返す。
+ * 期限が近ければリフレッシュトークンで更新し、DB も書き換える。
+ * リフレッシュトークンはこの中だけで扱い、呼び出し元には渡さない。
+ *
+ * 通信の失敗など一時的なエラーは throw する（連携し直しにはしない）。
+ * 呼び出し元でユーザー認証
+ */
+export async function getValidGitHubUserToken(
+  userId: string,
+): Promise<ValidGitHubUserToken> {
+  const saved = await getGitHubUserToken(userId);
+  if (!saved) {
+    return { status: "not_linked" };
+  }
+  if (!isExpiringSoon(saved.expiresAt)) {
+    return { status: "ok", accessToken: saved.accessToken };
+  }
+  if (Date.parse(saved.refreshTokenExpiresAt) <= Date.now()) {
+    return { status: "relink_required" };
+  }
+
+  try {
+    const token = await refreshGitHubToken(saved.refreshToken);
+    await updateGitHubUserToken(userId, token);
+    return { status: "ok", accessToken: token.accessToken };
+  } catch (error) {
+    if (
+      !(error instanceof GitHubTokenError) ||
+      error.code !== "bad_refresh_token"
+    ) {
+      throw error;
+    }
+    //同時に届いた別のリクエストが先に更新していると、手元のリフレッシュトークンは使用済みになる。
+    //その場合は、DB にある新しいトークンを使う
+    const latest = await getGitHubUserToken(userId);
+    if (latest && !isExpiringSoon(latest.expiresAt)) {
+      return { status: "ok", accessToken: latest.accessToken };
+    }
+    return { status: "relink_required" };
+  }
 }

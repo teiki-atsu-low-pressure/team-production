@@ -4,8 +4,6 @@ import { NextResponse } from "next/server";
 
 import { getGitHubAuthorizeUrl } from "@/lib/github-oauth";
 
-export const runtime = "nodejs";
-
 export async function GET() {
   try {
     //Clerkのログイン状態を確認

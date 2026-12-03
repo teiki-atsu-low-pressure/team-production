@@ -8,8 +8,6 @@ import {
 } from "../../../../lib/github-user-token";
 import { getSupabase } from "../../../../lib/supabase";
 
-export const runtime = "nodejs";
-
 //GitHubのユーザー情報
 type GitHubUser = {
   id: number;

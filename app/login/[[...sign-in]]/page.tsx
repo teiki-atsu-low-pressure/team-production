@@ -21,7 +21,7 @@ import Image from "next/image";
 /* 行先がquestになっているので、そこは変更する必要があるかも。 */
 export default function LoginPage() {
   const handleGitHubConnect = () => {
-    window.location.href = "/quest";
+    window.location.href = "/";
   };
 
   return (

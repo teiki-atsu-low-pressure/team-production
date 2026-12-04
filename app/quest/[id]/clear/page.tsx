@@ -1,223 +1,131 @@
+import { Suspense } from "react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { QuestAccess } from "@/app/quest/quest-access";
 
-export default function ClearPage() {
+type ClearData = {
+  badgeTitle: string;
+  heading: string;
+  message: string;
+  nextHref: string;
+  nextLabel: string;
+  imageUrl: string;
+};
+
+// 章ごとのクリア画面の内容
+//1章のクリア画面
+const CLEAR_DATA: Record<string, ClearData> = {
+  "1": {
+    badgeTitle: "第1章 GitHubをはじめよう",
+    heading: "第1章をクリアしました！",
+    message: "GitHubの基本操作を学び、実際に使ってみることができました！",
+    nextHref: "/quest/2",
+    nextLabel: "次の章へ",
+    imageUrl: "/images/top.png",
+  },
+  //2章のクリア画面
+  "2": {
+    // 2章クリア画面
+    badgeTitle: "第2章 はじめてのGit",
+    heading: "第2章をクリアしました！",
+    message: "Gitの基本コマンドを学び、履歴を記録・共有することができました！",
+    nextHref: "/quest/3",
+    nextLabel: "次の章へ",
+    imageUrl: "/images/top.png",
+  },
+  //3章のクリア画面
+  "3": {
+    // 3章クリア画面
+    badgeTitle: "第3章 ブランチとプルリクエスト",
+    heading: "第3章をクリアしました！",
+    message: "ブランチを使ったチーム開発の流れをマスターしました！",
+    nextHref: "/",
+    nextLabel: "次の章へ",
+    imageUrl: "/images/top.png",
+  },
+};
+
+export function generateStaticParams() {
+  return Object.keys(CLEAR_DATA).map((id) => ({ id }));
+}
+
+type Props = {
+  params: Promise<{ id: string }>;
+};
+
+async function ClearContent({ params }: Props) {
+  const { id } = await params;
+  const data = CLEAR_DATA[id];
+
+  if (!data) {
+    notFound();
+  }
+
   return (
     <QuestAccess>
-      <div
-        style={{
-          minHeight: "100vh",
-          // ▼ 背景画像が共有されたら backgroundImage: "url('/images/画像名.png')" に差し替え可能
-          background:
-            "linear-gradient(135deg, #dce8fc 0%, #eef4ff 50%, #d8e5fb 100%)",
-          color: "#1e3a8a",
-          fontFamily:
-            "'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', sans-serif",
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        {/* TODO: 共通レイアウトを作る (#17) が完成したら共通ヘッダーに置き換える */}
-        <header
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "1rem 2.5rem",
-            backgroundColor: "rgba(255, 255, 255, 0.65)",
-            backdropFilter: "blur(8px)",
-            borderBottom: "1px solid rgba(255, 255, 255, 0.8)",
-          }}
+      <div className="relative flex min-h-screen flex-col bg-gradient-to-b from-[#dce8fc] via-[#eef4ff] to-[#e4edfc] font-sans text-[#1e3a8a]">
+        <div
+          style={{ backgroundImage: `url('${data.imageUrl}')` }}
+          className="relative w-full bg-cover bg-top bg-no-repeat pt-8 pb-6 md:pt-10 md:pb-8"
         >
-          <div>
-            <div
-              style={{
-                fontSize: "1.5rem",
-                fontWeight: "bold",
-                color: "#2b50b5",
-              }}
-            >
-              GitBuddy
+          {/* 下端だけが背景色と自然に馴染むようにうっすらグラデーション */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[#eef4ff] to-transparent" />
+
+          <div className="relative mx-auto flex w-full max-w-[920px] flex-col items-center px-4 text-center md:px-6">
+            <h1 className="mb-2.5 text-3xl font-extrabold tracking-wider text-[#3b66d4] drop-shadow-[0_2px_10px_rgba(255,255,255,0.95)] md:text-5xl">
+              ✨ チャプタークリア！ ✨
+            </h1>
+
+            <div className="inline-block rounded-full border border-white/95 bg-white/85 px-7 py-1.5 text-sm font-bold text-[#23439c] shadow-[0_2px_10px_rgba(30,58,138,0.08)] md:text-base">
+              {data.badgeTitle}
             </div>
-            <div style={{ fontSize: "0.75rem", color: "#5b76b8" }}>
-              GitHubでつながる、みんなの学習冒険
-            </div>
+
+            <div className="h-[220px] md:h-[300px]" />
+
+            {/* クリアメッセージカード */}
+            <section className="w-full rounded-[22px] border border-white/95 bg-white/90 px-6 py-6 shadow-[0_10px_30px_rgba(30,58,138,0.1)] backdrop-blur-md md:px-10">
+              <h2 className="mb-1.5 flex items-center justify-center gap-2.5 text-xl font-extrabold text-[#1e3a8a] md:text-2xl">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#5c85ee] text-sm font-bold text-white shadow-sm">
+                  ✓
+                </span>
+                {data.heading}
+              </h2>
+              <p className="text-sm font-medium text-[#4a65a8] md:text-[15px]">
+                {data.message}
+              </p>
+            </section>
           </div>
+        </div>
 
-          <nav
-            style={{
-              display: "flex",
-              gap: "2rem",
-              fontSize: "0.95rem",
-              fontWeight: "bold",
-            }}
-          >
-            <Link href="/" style={{ color: "#4a65a8", textDecoration: "none" }}>
-              ホーム
-            </Link>
-            <Link
-              href="/quest/1"
-              style={{
-                color: "#2b50b5",
-                textDecoration: "none",
-                borderBottom: "3px solid #4e78e8",
-                paddingBottom: "0.25rem",
-              }}
-            >
-              クエスト
-            </Link>
-            <Link
-              href="/study"
-              style={{ color: "#4a65a8", textDecoration: "none" }}
-            >
-              用語集
-            </Link>
-            <Link
-              href="/login"
-              style={{ color: "#4a65a8", textDecoration: "none" }}
-            >
-              マイページ
-            </Link>
-            <Link
-              href="/login"
-              style={{ color: "#4a65a8", textDecoration: "none" }}
-            >
-              設定
-            </Link>
-          </nav>
-
-          <div
-            style={{
-              width: "38px",
-              height: "38px",
-              borderRadius: "50%",
-              backgroundColor: "#c7d8fa",
-              border: "2px solid #fff",
-            }}
-          />
-        </header>
-
-        {/* メインエリア */}
-        <main
-          style={{
-            flex: 1,
-            maxWidth: "900px",
-            width: "100%",
-            margin: "0 auto",
-            padding: "3rem 1.5rem",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            textAlign: "center",
-          }}
-        >
-          {/* クエストクリア！タイトル */}
-          <h1
-            style={{
-              fontSize: "2.6rem",
-              fontWeight: "bold",
-              color: "#3b66d4",
-              margin: "0 0 0.75rem",
-              letterSpacing: "0.05em",
-            }}
-          >
-            ✨ クエストクリア！ ✨
-          </h1>
-
-          {/* 第1章バッジ */}
-          <div
-            style={{
-              display: "inline-block",
-              padding: "0.4rem 1.6rem",
-              borderRadius: "9999px",
-              backgroundColor: "rgba(255, 255, 255, 0.85)",
-              border: "1px solid rgba(255, 255, 255, 0.95)",
-              color: "#23439c",
-              fontWeight: "bold",
-              fontSize: "1rem",
-              marginBottom: "2.5rem",
-              boxShadow: "0 2px 8px rgba(30, 58, 138, 0.06)",
-            }}
-          >
-            第1章 GitHubをはじめよう
-          </div>
-
-          {/* 中央のクリアメッセージカード */}
-          <section
-            style={{
-              width: "100%",
-              backgroundColor: "rgba(255, 255, 255, 0.88)",
-              backdropFilter: "blur(10px)",
-              borderRadius: "20px",
-              padding: "2rem 2.5rem",
-              border: "1px solid rgba(255, 255, 255, 0.95)",
-              boxShadow: "0 10px 30px rgba(30, 58, 138, 0.08)",
-              marginBottom: "2.5rem",
-            }}
-          >
-            <h2
-              style={{
-                fontSize: "1.45rem",
-                fontWeight: "bold",
-                color: "#1e3a8a",
-                margin: "0 0 0.6rem",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "0.5rem",
-              }}
-            >
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  width: "26px",
-                  height: "26px",
-                  borderRadius: "50%",
-                  backgroundColor: "#5c85ee",
-                  color: "#fff",
-                  fontSize: "0.9rem",
-                }}
-              >
-                ✓
-              </span>
-              第1章をクリアしました！
-            </h2>
-            <p style={{ fontSize: "0.95rem", color: "#4a65a8", margin: 0 }}>
-              GitHubの基本操作を学び、実際に使ってみることができました！
-            </p>
-          </section>
-
-          {/* 下部ボタン（ホームに戻る） */}
-          <div
-            style={{
-              display: "flex",
-              width: "100%",
-              maxWidth: "340px",
-              justifyContent: "center",
-            }}
-          >
+        {/* 下部エリア（ホームに戻る / 次の章へボタン） */}
+        <main className="mx-auto flex w-full max-w-[920px] flex-1 flex-col items-center justify-center px-4 pt-5 pb-8 md:px-6">
+          <div className="flex w-full max-w-[680px] flex-col gap-3 sm:flex-row sm:gap-5">
             <Link
               href="/"
-              style={{
-                width: "100%",
-                padding: "0.95rem 1.5rem",
-                borderRadius: "9999px",
-                background: "linear-gradient(90deg, #5c85ee 0%, #7ba1f7 100%)",
-                color: "#ffffff",
-                fontWeight: "bold",
-                fontSize: "1rem",
-                textDecoration: "none",
-                boxShadow: "0 6px 16px rgba(92, 133, 238, 0.35)",
-              }}
+              className="flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-[#7ba1f7] bg-white/95 px-6 py-3.5 text-base font-bold text-[#2b50b5] shadow-[0_4px_14px_rgba(30,58,138,0.08)] transition hover:bg-[#f0f5ff]"
             >
-              ＜ ホームに戻る
+              <span>＜</span>
+              <span>ホームに戻る</span>
+            </Link>
+
+            <Link
+              href={data.nextHref}
+              className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#4e78e8] to-[#7ba1f7] px-6 py-3.5 text-base font-bold text-white shadow-[0_6px_18px_rgba(78,120,232,0.35)] transition hover:opacity-95"
+            >
+              <span>{data.nextLabel}</span>
+              <span>＞</span>
             </Link>
           </div>
         </main>
       </div>
     </QuestAccess>
+  );
+}
+
+export default function ClearPage({ params }: Props) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#eef4ff]" />}>
+      <ClearContent params={params} />
+    </Suspense>
   );
 }

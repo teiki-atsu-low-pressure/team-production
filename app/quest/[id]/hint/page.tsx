@@ -109,7 +109,8 @@ const HINT_DATA: Record<string, HintData> = {
       },
       {
         command: "Merge（マージ）",
-        description: "レビューが完了したブランチの変更を main ブランチに合流させる",
+        description:
+          "レビューが完了したブランチの変更を main ブランチに合流させる",
       },
     ],
     points: [

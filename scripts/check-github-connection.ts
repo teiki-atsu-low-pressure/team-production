@@ -110,7 +110,7 @@ async function main() {
       .in("id", [testUserId, rollbackUserId]);
 
     if (deleteError) {
-      throw new Error("テストデータの解除に失敗しました");
+      throw new Error("テストデータの削除に失敗しました");
     }
     //通常テストのトークンが削除されたか確認
     assert.equal(await getGitHubUserToken(testUserId), null);

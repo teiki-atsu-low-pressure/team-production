@@ -83,6 +83,7 @@ npm run dev
 | `npm run format:check` | 書式がそろっているかだけを確かめる（ファイルは書き換えない） |
 | `npm run build` | 本番用にビルドする（ビルドが通るかの確認に使う） |
 | `npm run db:check` | Supabase に接続できているか確かめる |
+| `npm run user:check` | ログインしたユーザーを `users` に登録する処理（`ensureUser`）を確かめる。テスト用ユーザーを作り、最後に削除する |
 | `npm run quest:check -- <owner>/<repo> <クエストID>` | リポジトリがクエストを達成しているかを判定する（下を参照） |
 | `npm run github:check` | GitHub App の認証とアクセス可能なリポジトリを確認する |
 | `npm run github:installation:check` | Installation ID の保存・取得処理を確認する |

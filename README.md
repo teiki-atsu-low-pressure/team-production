@@ -87,6 +87,7 @@ npm run dev
 | `npm run quest:check -- <owner>/<repo> <クエストID>` | リポジトリがクエストを達成しているかを判定する（下を参照） |
 | `npm run github:check` | GitHub App の認証とアクセス可能なリポジトリを確認する |
 | `npm run github:installation:check` | Installation ID の保存・取得処理を確認する |
+| `npm run github:callback:check` | GitHub OAuth コールバック処理の正常系・異常系をモックテストで確認する |
 | `npm run repo:create -- <owner>/<テンプレート>` | テンプレートから練習用リポジトリを作る（下を参照） |
 
 ### CI（自動チェック）
@@ -118,6 +119,33 @@ Installation ID の保存・取得処理を確認する。
 
 確認スクリプトでは、`server-only` を使用しているサーバー側の関数を
 Node.js から直接呼び出すため、`--conditions=react-server` を指定している。
+
+### GitHub OAuth コールバックの動作確認
+
+GitHub OAuth コールバックの処理は [`lib/github-callback.ts`](lib/github-callback.ts) にある。
+
+コールバック処理の正常系・異常系を確認する。
+
+    npm run github:callback:check
+
+以下の処理を確認する。
+
+- ログイン状態と認証情報の確認
+- state とユーザー ID の一致確認
+- GitHub の重複連携の拒否
+- トークンと GitHub ユーザー情報の取得
+- Installation ID の取得
+- GitHub 連携情報の一括保存処理の呼び出し
+- エラー発生時のレスポンスと後続処理の制御
+- マイページへのリダイレクト
+- 認証用 Cookie の削除
+
+16 項目のテスト結果が `OK` と表示されれば完了。
+
+- 外部関数をモックに置き換えて確認するため、実際の Clerk・GitHub・Supabase には接続しない
+- `.env.local` の設定や開発サーバーの起動は不要
+- 実際の GitHub OAuth 連携の動作確認は別途行う
+
 
 ### クエストの達成判定を手元で試す
 

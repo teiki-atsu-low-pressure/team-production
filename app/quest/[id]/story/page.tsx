@@ -1,6 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, {
+  Suspense,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+} from "react";
+
 import { useRouter, useParams, useSearchParams } from "next/navigation";
 import { User, ChevronLeft, BookOpen } from "lucide-react";
 import {
@@ -10,7 +17,6 @@ import {
   DialogueLine,
 } from "@/lib/scenarios";
 
-// キャラクターごとの表示名・身長設定
 const CHARACTER_META: Record<
   CharacterId,
   { name: string; heightClass: string }
@@ -21,18 +27,43 @@ const CHARACTER_META: Record<
   mina: { name: "ミナ", heightClass: "h-[78%] md:h-[82%]" },
 };
 
+// 外側：Suspense で囲んでビルドエラーを防ぐ
 export default function StoryPage() {
-  const router = useRouter();
+  return (
+    <Suspense fallback={<div className="h-screen w-screen bg-slate-900" />}>
+      <StoryParamWrapper />
+    </Suspense>
+  );
+}
+
+function StoryParamWrapper() {
   const params = useParams();
   const searchParams = useSearchParams();
 
-  // URLの [id] と ?phase=epilogue を取得
   const storyId = Array.isArray(params?.id)
     ? params.id[0]
     : (params?.id ?? "1");
   const isEpilogue = searchParams?.get("phase") === "epilogue";
 
-  // IDに対応するシナリオを取得
+  return (
+    <StoryContent
+      key={`${storyId}-${isEpilogue ? "epilogue" : "intro"}`}
+      storyId={storyId}
+      isEpilogue={isEpilogue}
+    />
+  );
+}
+
+// 内側：ストーリー本体の画面
+function StoryContent({
+  storyId,
+  isEpilogue,
+}: {
+  storyId: string;
+  isEpilogue: boolean;
+}) {
+  const router = useRouter();
+
   const scenario = getScenario(storyId);
   const lines: DialogueLine[] = isEpilogue ? scenario.epilogue : scenario.lines;
 
@@ -43,11 +74,9 @@ export default function StoryPage() {
   const isLastLine = currentIndex === lines.length - 1;
   const isExplanation = Boolean(currentLine?.isExplanation);
 
-  // 現在画面に立たせるキャラと表情を自動計算（3〜4人会話対応）
   const stageDisplay = useMemo(() => {
     const pastLines = lines.slice(0, currentIndex + 1);
 
-    // 各キャラの最新表情を取得
     const latestExpressions: Record<CharacterId, Expression> = {
       aki: "normal",
       ren: "normal",
@@ -60,7 +89,6 @@ export default function StoryPage() {
       }
     });
 
-    // 全メンバー同時発言（第9話など）
     if (currentLine.speakerId === "all") {
       const allIds: CharacterId[] = ["ren", "aki", "mina", "kai"];
       return {
@@ -72,7 +100,6 @@ export default function StoryPage() {
       };
     }
 
-    // このパート全体で登場するユニークなキャラ一覧
     const uniqueSpeakers = Array.from(
       new Set(
         lines
@@ -81,7 +108,6 @@ export default function StoryPage() {
       ),
     );
 
-    // 1人しか登場しないストーリーは中央表示
     if (uniqueSpeakers.length === 1) {
       const onlyId = uniqueSpeakers[0];
       return {
@@ -90,7 +116,6 @@ export default function StoryPage() {
       };
     }
 
-    // 2人以上登場する場合は、直近で話した2人を左右に配置
     const recentTwo: CharacterId[] = [];
     for (let i = pastLines.length - 1; i >= 0; i--) {
       const sp = pastLines[i].speakerId;
@@ -99,7 +124,6 @@ export default function StoryPage() {
         if (recentTwo.length === 2) break;
       }
     }
-    // まだ1人しか話していない場合は、次の話者をもう片方にスタンバイ
     if (recentTwo.length < 2) {
       for (const id of uniqueSpeakers) {
         if (!recentTwo.includes(id)) {
@@ -118,18 +142,15 @@ export default function StoryPage() {
     };
   }, [lines, currentIndex, currentLine]);
 
-  // 次のセリフへ進む処理
   const handleNext = useCallback(() => {
     if (isLogOpen) return;
     if (!isLastLine) {
       setCurrentIndex((prev) => prev + 1);
     } else {
-      // 導入パート終了ならクエスト画面へ、エピローグ終了ならクエスト一覧/詳細へ
       router.push(`/quest/${storyId}`);
     }
   }, [isLogOpen, isLastLine, router, storyId]);
 
-  // 「もどる」ボタンの処理
   const handlePrev = useCallback(() => {
     if (isLogOpen) return;
     if (currentIndex > 0) {
@@ -139,7 +160,6 @@ export default function StoryPage() {
     }
   }, [isLogOpen, currentIndex, router, storyId]);
 
-  // キーボード操作（Enter / Space / → で進む、← / Backspace で戻る）
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Enter" || e.key === " " || e.key === "ArrowRight") {
@@ -184,14 +204,13 @@ export default function StoryPage() {
         onClick={handleNext}
         className="relative flex-1 w-full h-full overflow-hidden cursor-pointer"
       >
-        {/* 背景画像 */}
         <img
           src="/images/default.jpg"
           alt="背景"
           className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
         />
 
-        {/* 上部コントロールバー（スキップなし・もどるのみ） */}
+        {/* 上部コントロールバー */}
         <div
           onClick={(e) => e.stopPropagation()}
           className="relative z-20 flex items-center justify-between px-6 pt-5"
@@ -211,7 +230,7 @@ export default function StoryPage() {
           </button>
         </div>
 
-        {/* ===== 3. キャラクター立ち絵レイヤー（4人×3表情対応） ===== */}
+        {/* ===== 3. キャラクター立ち絵レイヤー ===== */}
         <div className="absolute inset-0 flex items-end justify-center pointer-events-none z-10 px-4 md:px-16">
           <div
             className={`relative w-full max-w-6xl h-full flex items-end ${
@@ -248,11 +267,10 @@ export default function StoryPage() {
           </div>
         </div>
 
-        {/* ===== 4. SF風メッセージウィンドウ（解説パートでゴールド枠に変化） ===== */}
+        {/* ===== 4. SF風メッセージウィンドウ ===== */}
         <div className="absolute bottom-5 inset-x-0 z-20 px-4 md:px-12 flex justify-center">
           <div className="relative w-full max-w-5xl">
             <div className="flex items-end justify-between px-4 -mb-[2px] relative z-10">
-              {/* 左：話者名プレート */}
               <div className="flex items-center gap-2">
                 <div
                   className={`border-2 rounded-t-xl rounded-br-xl px-8 py-1.5 transition-colors duration-300 ${
@@ -266,7 +284,6 @@ export default function StoryPage() {
                   </span>
                 </div>
 
-                {/* 解説パート専用バッジ */}
                 {isExplanation && (
                   <div className="flex items-center gap-1.5 bg-amber-500 text-slate-950 font-extrabold text-xs px-3.5 py-1 rounded-full shadow-md mb-1">
                     <BookOpen className="w-3.5 h-3.5" />
@@ -275,7 +292,6 @@ export default function StoryPage() {
                 )}
               </div>
 
-              {/* 右：ログボタンのみ（スキップ削除済み） */}
               <div
                 onClick={(e) => e.stopPropagation()}
                 className="flex items-center gap-2 mb-2"
@@ -293,7 +309,6 @@ export default function StoryPage() {
               </div>
             </div>
 
-            {/* 本文ボックス */}
             <div
               className={`relative backdrop-blur-md border-2 rounded-2xl px-8 py-6 min-h-[145px] md:min-h-[160px] flex flex-col justify-between transition-colors duration-300 ${
                 isExplanation

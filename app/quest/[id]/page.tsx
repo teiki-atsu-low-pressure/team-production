@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "@/components/Layout";
@@ -33,6 +33,40 @@ type ChapterData = {
 
 const COMPLETED_QUESTS_STORAGE_KEY = "gitbuddy_completed_quests";
 const STARTED_QUESTS_STORAGE_KEY = "gitbuddy_started_quests";
+const STORAGE_SYNC_EVENT = "gitbuddy-storage-sync";
+const EMPTY_ARRAY: string[] = [];
+
+// localStorage の内容をハイドレーションエラーなしで安全に購読するヘルパー
+const cache = new Map<string, { raw: string | null; parsed: string[] }>();
+
+function subscribeStorage(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(STORAGE_SYNC_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(STORAGE_SYNC_EVENT, callback);
+  };
+}
+
+function getStorageSnapshot(key: string): string[] {
+  try {
+    const raw = window.localStorage.getItem(key);
+    const cached = cache.get(key);
+    if (cached && cached.raw === raw) {
+      return cached.parsed;
+    }
+    const parsed = raw ? JSON.parse(raw) : [];
+    const normalized = Array.isArray(parsed) ? parsed.map(String) : EMPTY_ARRAY;
+    cache.set(key, { raw, parsed: normalized });
+    return normalized;
+  } catch {
+    return EMPTY_ARRAY;
+  }
+}
+
+function getServerSnapshot(): string[] {
+  return EMPTY_ARRAY;
+}
 
 // ストーリー台本に基づく全3章・全9話のカリキュラムデータ
 const CHAPTERS: ChapterData[] = [
@@ -343,45 +377,36 @@ const Icons = {
 };
 
 export default function QuestListPage() {
-  const [completedIds, setCompletedIds] = useState<string[]>([]);
-  const [startedIds, setStartedIds] = useState<string[]>([]);
+  const getCompletedSnapshot = useCallback(
+    () => getStorageSnapshot(COMPLETED_QUESTS_STORAGE_KEY),
+    []
+  );
+  const getStartedSnapshot = useCallback(
+    () => getStorageSnapshot(STARTED_QUESTS_STORAGE_KEY),
+    []
+  );
 
-  // 初回マウント時に localStorage からクリア済み・開始済みクエストIDをそれぞれ取得
-  useEffect(() => {
-    try {
-      const savedCompleted = window.localStorage.getItem(
-        COMPLETED_QUESTS_STORAGE_KEY
-      );
-      if (savedCompleted) {
-        const parsed = JSON.parse(savedCompleted);
-        if (Array.isArray(parsed)) {
-          setCompletedIds(parsed.map(String));
-        }
-      }
+  const completedIds = useSyncExternalStore(
+    subscribeStorage,
+    getCompletedSnapshot,
+    getServerSnapshot
+  );
 
-      const savedStarted = window.localStorage.getItem(
-        STARTED_QUESTS_STORAGE_KEY
-      );
-      if (savedStarted) {
-        const parsed = JSON.parse(savedStarted);
-        if (Array.isArray(parsed)) {
-          setStartedIds(parsed.map(String));
-        }
-      }
-    } catch {
-      // 読み込み失敗時は空配列のまま表示
-    }
-  }, []);
+  const startedIds = useSyncExternalStore(
+    subscribeStorage,
+    getStartedSnapshot,
+    getServerSnapshot
+  );
 
   // クリック時に「開始済み」として即時記録するヘルパー
   const handleQuestClick = (questId: string) => {
     try {
       const nextStarted = Array.from(new Set([...startedIds, questId]));
-      setStartedIds(nextStarted);
       window.localStorage.setItem(
         STARTED_QUESTS_STORAGE_KEY,
         JSON.stringify(nextStarted)
       );
+      window.dispatchEvent(new Event(STORAGE_SYNC_EVENT));
     } catch {
       // 保存失敗時は遷移のみ続行
     }
@@ -396,184 +421,184 @@ export default function QuestListPage() {
     <Suspense fallback={<div className="min-h-screen bg-[#edf3fe]" />}>
       <Layout>
         <div className="max-w-[1200px] mx-auto space-y-5 text-[#1e3a8a]">
-        <section className="relative h-[168px] rounded-[24px] overflow-hidden border border-white/90 shadow-[0_6px_24px_rgba(30,58,138,0.07)] bg-gradient-to-r from-[#e3ecfd] via-[#ecf2fe] to-[#d7e5fc] group">
-          <Image
-            src="/images/gitbuddy-characters.jpg"
-            alt="4人の仲間キャラクターイラスト"
-            fill
-            priority
-            className="object-cover object-[86%_22%] pointer-events-none transition-transform duration-700 group-hover:scale-[1.02]"
-          />
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                "linear-gradient(90deg, #e4edfd 0%, #e7effe 36%, rgba(231,239,254,0.82) 48%, rgba(231,239,254,0) 64%)",
-            }}
-          />
+          <section className="relative h-[168px] rounded-[24px] overflow-hidden border border-white/90 shadow-[0_6px_24px_rgba(30,58,138,0.07)] bg-gradient-to-r from-[#e3ecfd] via-[#ecf2fe] to-[#d7e5fc] group">
+            <Image
+              src="/images/gitbuddy-characters.jpg"
+              alt="4人の仲間キャラクターイラスト"
+              fill
+              priority
+              className="object-cover object-[86%_22%] pointer-events-none transition-transform duration-700 group-hover:scale-[1.02]"
+            />
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  "linear-gradient(90deg, #e4edfd 0%, #e7effe 36%, rgba(231,239,254,0.82) 48%, rgba(231,239,254,0) 64%)",
+              }}
+            />
 
-          <div className="relative z-10 h-full flex flex-col justify-center pl-10 pr-6">
-            <div className="flex items-center gap-3">
-              <Icons.Flag className="w-9 h-9 text-[#5b92f7] shrink-0 drop-shadow-sm" />
-              <h2 className="text-[36px] font-black text-[#2a50a3] leading-none tracking-tight drop-shadow-[0_2px_8px_rgba(255,255,255,0.95)]">
-                クエスト一覧
-              </h2>
+            <div className="relative z-10 h-full flex flex-col justify-center pl-10 pr-6">
+              <div className="flex items-center gap-3">
+                <Icons.Flag className="w-9 h-9 text-[#5b92f7] shrink-0 drop-shadow-sm" />
+                <h2 className="text-[36px] font-black text-[#2a50a3] leading-none tracking-tight drop-shadow-[0_2px_8px_rgba(255,255,255,0.95)]">
+                  クエスト一覧
+                </h2>
+              </div>
+              <p className="text-[16px] font-extrabold text-[#3b5ea8] mt-2.5 pl-1 drop-shadow-[0_1px_6px_rgba(255,255,255,0.95)]">
+                全9話の学習ステップに挑戦しよう！（達成：{completedIds.length} /{" "}
+                {allQuests.length} 話）
+              </p>
             </div>
-            <p className="text-[16px] font-extrabold text-[#3b5ea8] mt-2.5 pl-1 drop-shadow-[0_1px_6px_rgba(255,255,255,0.95)]">
-              全9話の学習ステップに挑戦しよう！（達成：{completedIds.length} /{" "}
-              {allQuests.length} 話）
-            </p>
-          </div>
-        </section>
+          </section>
 
-        {/* チャプターごとのセクション一覧 */}
-        <div className="space-y-4">
-          {CHAPTERS.map((chapter) => (
-            <section
-              key={chapter.chapterNumber}
-              className="bg-white/75 backdrop-blur-md rounded-[22px] border border-white/90 shadow-[0_4px_20px_rgba(30,58,138,0.04)] px-6 py-4"
-            >
-              {/* チャプター見出し */}
-              <div className="flex items-center justify-between mb-3.5">
-                <div className="flex items-center gap-2">
-                  <Icons.Star className="w-5 h-5 text-[#4b86f6]" />
-                  <h3 className="text-[17px] font-black text-[#264b9e] tracking-tight">
-                    {chapter.title}
-                  </h3>
+          {/* チャプターごとのセクション一覧 */}
+          <div className="space-y-4">
+            {CHAPTERS.map((chapter) => (
+              <section
+                key={chapter.chapterNumber}
+                className="bg-white/75 backdrop-blur-md rounded-[22px] border border-white/90 shadow-[0_4px_20px_rgba(30,58,138,0.04)] px-6 py-4"
+              >
+                {/* チャプター見出し */}
+                <div className="flex items-center justify-between mb-3.5">
+                  <div className="flex items-center gap-2">
+                    <Icons.Star className="w-5 h-5 text-[#4b86f6]" />
+                    <h3 className="text-[17px] font-black text-[#264b9e] tracking-tight">
+                      {chapter.title}
+                    </h3>
+                  </div>
+                  {chapter.chapterNumber === 3 && (
+                    <span className="text-[11.5px] font-extrabold text-[#3b76f6] bg-[#e6effe] px-2.5 py-0.5 rounded-full">
+                      第9話：最終試験
+                    </span>
+                  )}
                 </div>
-                {chapter.chapterNumber === 3 && (
-                  <span className="text-[11.5px] font-extrabold text-[#3b76f6] bg-[#e6effe] px-2.5 py-0.5 rounded-full">
-                    第9話：最終試験
-                  </span>
-                )}
-              </div>
 
-              {/* 3列クエストカードグリッド */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {chapter.quests.map((quest) => {
-                  const isCompleted = completedIds.includes(quest.id);
-                  const isStarted = startedIds.includes(quest.id);
-                  const isInProgress = !isCompleted && isStarted;
-                  const isNextToStart =
-                    !isCompleted && !isStarted && quest.id === nextQuestId;
-                  const isHighlighted = isInProgress || isNextToStart;
+                {/* 3列クエストカードグリッド */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {chapter.quests.map((quest) => {
+                    const isCompleted = completedIds.includes(quest.id);
+                    const isStarted = startedIds.includes(quest.id);
+                    const isInProgress = !isCompleted && isStarted;
+                    const isNextToStart =
+                      !isCompleted && !isStarted && quest.id === nextQuestId;
+                    const isHighlighted = isInProgress || isNextToStart;
 
-                  return (
-                    <Link
-                      key={quest.id}
-                      href={`/quest/${quest.id}/play`}
-                      onClick={() => handleQuestClick(quest.id)}
-                      title={`達成ゴール：${quest.goal}`}
-                      className={`relative overflow-hidden rounded-[18px] p-4 flex flex-col justify-between min-h-[144px] transition-all duration-200 hover:-translate-y-0.5 group ${
-                        isHighlighted
-                          ? "bg-white border-2 border-[#7aa8fb] shadow-[0_6px_18px_rgba(75,134,246,0.16)]"
-                          : "bg-white/95 border border-blue-100/90 shadow-[0_2px_10px_rgba(30,58,138,0.04)] hover:shadow-[0_6px_18px_rgba(30,58,138,0.09)]"
-                      }`}
-                    >
-                      {/* 左上の斜め番号リボン（01〜09） */}
-                      <div
-                        className={`absolute top-0 left-0 w-11 h-11 pointer-events-none ${
-                          quest.isFinal
-                            ? "bg-gradient-to-br from-amber-400 to-amber-500"
-                            : isCompleted || isHighlighted
-                            ? "bg-gradient-to-br from-[#6da2fb] to-[#98bdfd]"
-                            : "bg-gradient-to-br from-[#b8ccf0] to-[#d3e0f7]"
+                    return (
+                      <Link
+                        key={quest.id}
+                        href={`/quest/${quest.id}/play`}
+                        onClick={() => handleQuestClick(quest.id)}
+                        title={`達成ゴール：${quest.goal}`}
+                        className={`relative overflow-hidden rounded-[18px] p-4 flex flex-col justify-between min-h-[144px] transition-all duration-200 hover:-translate-y-0.5 group ${
+                          isHighlighted
+                            ? "bg-white border-2 border-[#7aa8fb] shadow-[0_6px_18px_rgba(75,134,246,0.16)]"
+                            : "bg-white/95 border border-blue-100/90 shadow-[0_2px_10px_rgba(30,58,138,0.04)] hover:shadow-[0_6px_18px_rgba(30,58,138,0.09)]"
                         }`}
-                        style={{
-                          clipPath: "polygon(0 0, 100% 0, 0 100%)",
-                        }}
-                      />
-                      <span className="absolute top-1 left-1.5 text-[11px] font-black text-white leading-none pointer-events-none">
-                        {quest.number}
-                      </span>
-
-                      {/* 上段：ステータスバッジ（右上） */}
-                      <div className="flex items-center justify-end gap-2 mb-1">
-                        {isCompleted ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11.5px] font-extrabold shrink-0">
-                            <Icons.CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
-                            クリア
-                          </span>
-                        ) : isInProgress ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#e3edff] text-[#356ae6] text-[11.5px] font-extrabold shrink-0">
-                            <Icons.PlayCircle className="w-3.5 h-3.5 text-[#3b76f6]" />
-                            進行中
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11.5px] font-extrabold shrink-0">
-                            <Icons.Clock className="w-3.5 h-3.5 text-slate-400" />
-                            未挑戦
-                          </span>
-                        )}
-                      </div>
-
-                      {/* 中段：アイコン ＋ クエストタイトル・テーマ・ゴール */}
-                      <div className="flex items-center gap-3 my-1 pl-1">
+                      >
+                        {/* 左上の斜め番号リボン（01〜09） */}
                         <div
-                          className={`shrink-0 ${
+                          className={`absolute top-0 left-0 w-11 h-11 pointer-events-none ${
                             quest.isFinal
-                              ? "text-amber-500"
+                              ? "bg-gradient-to-br from-amber-400 to-amber-500"
                               : isCompleted || isHighlighted
-                              ? "text-[#6398f7]"
-                              : "text-[#8fa8d6]"
+                              ? "bg-gradient-to-br from-[#6da2fb] to-[#98bdfd]"
+                              : "bg-gradient-to-br from-[#b8ccf0] to-[#d3e0f7]"
                           }`}
-                        >
-                          <Icons.QuestArt
-                            type={quest.icon}
-                            className="w-9 h-9"
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h4 className="text-[15.5px] font-black text-[#1e3a8a] leading-snug">
-                            {quest.title}
-                          </h4>
-                          <p className="text-[11.5px] font-bold text-[#4e6ca8] mt-0.5">
-                            {quest.theme}
-                          </p>
-                          <p className="text-[10.5px] font-bold text-[#738ec2] mt-0.5">
-                            {quest.isFinal
-                              ? `★ 最終試験：${quest.goal}`
-                              : `ゴール：${quest.goal}`}
-                          </p>
-                        </div>
-                      </div>
+                          style={{
+                            clipPath: "polygon(0 0, 100% 0, 0 100%)",
+                          }}
+                        />
+                        <span className="absolute top-1 left-1.5 text-[11px] font-black text-white leading-none pointer-events-none">
+                          {quest.number}
+                        </span>
 
-                      {/* 下段：進捗バー ＋ アクションボタン or 右矢印 */}
-                      <div className="flex items-center justify-between gap-3 mt-2.5 pl-1">
-                        <div className="flex-1 h-2 rounded-full bg-[#e2eaf9] overflow-hidden">
+                        {/* 上段：ステータスバッジ（右上） */}
+                        <div className="flex items-center justify-end gap-2 mb-1">
+                          {isCompleted ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11.5px] font-extrabold shrink-0">
+                              <Icons.CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                              クリア
+                            </span>
+                          ) : isInProgress ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#e3edff] text-[#356ae6] text-[11.5px] font-extrabold shrink-0">
+                              <Icons.PlayCircle className="w-3.5 h-3.5 text-[#3b76f6]" />
+                              進行中
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11.5px] font-extrabold shrink-0">
+                              <Icons.Clock className="w-3.5 h-3.5 text-slate-400" />
+                              未挑戦
+                            </span>
+                          )}
+                        </div>
+
+                        {/* 中段：アイコン ＋ クエストタイトル・テーマ・ゴール */}
+                        <div className="flex items-center gap-3 my-1 pl-1">
                           <div
-                            className={`h-full rounded-full transition-all duration-500 ${
-                              isCompleted
-                                ? "w-full bg-gradient-to-r from-[#5c96fa] to-[#7aaafa]"
-                                : isInProgress
-                                ? "w-1/2 bg-gradient-to-r from-[#5c96fa] to-[#7aaafa]"
-                                : "w-0"
+                            className={`shrink-0 ${
+                              quest.isFinal
+                                ? "text-amber-500"
+                                : isCompleted || isHighlighted
+                                ? "text-[#6398f7]"
+                                : "text-[#8fa8d6]"
                             }`}
-                          />
+                          >
+                            <Icons.QuestArt
+                              type={quest.icon}
+                              className="w-9 h-9"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h4 className="text-[15.5px] font-black text-[#1e3a8a] leading-snug">
+                              {quest.title}
+                            </h4>
+                            <p className="text-[11.5px] font-bold text-[#4e6ca8] mt-0.5">
+                              {quest.theme}
+                            </p>
+                            <p className="text-[10.5px] font-bold text-[#738ec2] mt-0.5">
+                              {quest.isFinal
+                                ? `★ 最終試験：${quest.goal}`
+                                : `ゴール：${quest.goal}`}
+                            </p>
+                          </div>
                         </div>
 
-                        {isInProgress ? (
-                          <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-[#669efa] to-[#427ef0] text-white text-[12px] font-extrabold shadow-[0_3px_10px_rgba(66,126,240,0.35)] inline-flex items-center gap-0.5 shrink-0 group-hover:from-[#5491f7] group-hover:to-[#336fe0]">
-                            続きから
-                            <Icons.ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-                          </span>
-                        ) : isNextToStart ? (
-                          <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-[#669efa] to-[#427ef0] text-white text-[12px] font-extrabold shadow-[0_3px_10px_rgba(66,126,240,0.35)] inline-flex items-center gap-0.5 shrink-0 group-hover:from-[#5491f7] group-hover:to-[#336fe0]">
-                            挑戦する
-                            <Icons.ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-                          </span>
-                        ) : (
-                          <Icons.ChevronRight className="w-4 h-4 text-[#5c7ec2] shrink-0 transition-transform group-hover:translate-x-0.5" />
-                        )}
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
+                        {/* 下段：進捗バー ＋ アクションボタン or 右矢印 */}
+                        <div className="flex items-center justify-between gap-3 mt-2.5 pl-1">
+                          <div className="flex-1 h-2 rounded-full bg-[#e2eaf9] overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                isCompleted
+                                  ? "w-full bg-gradient-to-r from-[#5c96fa] to-[#7aaafa]"
+                                  : isInProgress
+                                  ? "w-1/2 bg-gradient-to-r from-[#5c96fa] to-[#7aaafa]"
+                                  : "w-0"
+                              }`}
+                            />
+                          </div>
+
+                          {isInProgress ? (
+                            <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-[#669efa] to-[#427ef0] text-white text-[12px] font-extrabold shadow-[0_3px_10px_rgba(66,126,240,0.35)] inline-flex items-center gap-0.5 shrink-0 group-hover:from-[#5491f7] group-hover:to-[#336fe0]">
+                              続きから
+                              <Icons.ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                            </span>
+                          ) : isNextToStart ? (
+                            <span className="px-3.5 py-1 rounded-full bg-gradient-to-b from-[#669efa] to-[#427ef0] text-white text-[12px] font-extrabold shadow-[0_3px_10px_rgba(66,126,240,0.35)] inline-flex items-center gap-0.5 shrink-0 group-hover:from-[#5491f7] group-hover:to-[#336fe0]">
+                              挑戦する
+                              <Icons.ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                            </span>
+                          ) : (
+                            <Icons.ChevronRight className="w-4 h-4 text-[#5c7ec2] shrink-0 transition-transform group-hover:translate-x-0.5" />
+                          )}
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
         </div>
-      </div>
       </Layout>
     </Suspense>
   );

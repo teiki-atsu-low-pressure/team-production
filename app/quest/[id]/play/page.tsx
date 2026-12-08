@@ -847,14 +847,14 @@ function QuestPlayContent() {
             </Link>
             <span className="text-blue-400">&gt;</span>
             <Link
-              href="/quest"
+              href={`/quest/${questId}`}
               className="hover:underline hover:text-blue-700 transition"
             >
               クエスト
             </Link>
             <span className="text-blue-400">&gt;</span>
             <Link
-              href={`/quest/${questId}`}
+              href="/quest"
               className="hover:underline hover:text-blue-700 transition"
             >
               {questId === '9' ? 'Final Quest' : `Quest 0${questId}`}

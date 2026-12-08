@@ -1,34 +1,35 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect, useRef, Suspense } from 'react';
-import { useParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
-import Image from 'next/image';
-import { Layout } from '../../../../components/Layout';
-import type { QuestCheckResult } from '@/lib/quest-check';
+import React, { useState, useEffect, useRef, Suspense } from "react";
+import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
+import Image from "next/image";
+import { Layout } from "../../../../components/Layout";
+import type { QuestCheckResult } from "@/lib/quest-check";
 
 // ★ バックエンドのAPIが完成して繋ぐときは false に変更してください
 const USE_MOCK_API = true;
 
 // ★ キャラクターごとの画像と顔アップ位置をここで一括管理（全話共通）
-const CHARACTER_CONFIG: Record<string, { image: string; avatarClass: string }> = {
-  カイ: {
-    image: '/images/kai/normal.png',
-    avatarClass: 'object-[72%_12%] scale-[2.25] origin-[72%_12%]',
-  },
-  アキ: {
-    image: '/images/aki/normal.png',
-    avatarClass: 'object-[50%_14%] scale-[2.3] origin-[50%_14%]',
-  },
-  レン: {
-    image: '/images/ren/normal.png',
-    avatarClass: 'object-[56%_12%] scale-[2.25] origin-[56%_12%]',
-  },
-  ミナ: {
-    image: '/images/mina/normal.png',
-    avatarClass: 'object-[52%_18%] scale-[2.15] origin-[52%_18%]',
-  },
-};
+const CHARACTER_CONFIG: Record<string, { image: string; avatarClass: string }> =
+  {
+    カイ: {
+      image: "/images/kai/normal.png",
+      avatarClass: "object-[72%_12%] scale-[2.25] origin-[72%_12%]",
+    },
+    アキ: {
+      image: "/images/aki/normal.png",
+      avatarClass: "object-[50%_14%] scale-[2.3] origin-[50%_14%]",
+    },
+    レン: {
+      image: "/images/ren/normal.png",
+      avatarClass: "object-[56%_12%] scale-[2.25] origin-[56%_12%]",
+    },
+    ミナ: {
+      image: "/images/mina/normal.png",
+      avatarClass: "object-[52%_18%] scale-[2.15] origin-[52%_18%]",
+    },
+  };
 
 interface MissionStep {
   id: string;
@@ -39,7 +40,7 @@ interface MissionStep {
 interface QuestSyncLog {
   timestamp: string;
   message: string;
-  type: 'info' | 'success' | 'error' | 'command';
+  type: "info" | "success" | "error" | "command";
 }
 
 interface QuestProgress {
@@ -76,13 +77,9 @@ interface QuestMasterItem {
   initialMissions: string[];
 }
 
-const loadQuestProgress = (
-  questId: string
-): Partial<QuestProgress> | null => {
+const loadQuestProgress = (questId: string): Partial<QuestProgress> | null => {
   try {
-    const saved = window.localStorage.getItem(
-      getQuestStorageKey(questId)
-    );
+    const saved = window.localStorage.getItem(getQuestStorageKey(questId));
 
     if (!saved) return null;
 
@@ -93,175 +90,173 @@ const loadQuestProgress = (
 };
 
 const QUEST_MASTER: Record<string, QuestMasterItem> = {
-  '1': {
-    title: '第1話「始まりのプロジェクト」',
+  "1": {
+    title: "第1話「始まりのプロジェクト」",
     description:
-      'GitHubアカウントを使って、新しいリポジトリを作成しよう！下のボタンから練習用リポジトリを自動生成し、GitHub上でリポジトリを確認してください。',
-    characterName: 'カイ',
+      "GitHubアカウントを使って、新しいリポジトリを作成しよう！下のボタンから練習用リポジトリを自動生成し、GitHub上でリポジトリを確認してください。",
+    characterName: "カイ",
     initialDialogue:
-      'よし、準備はできたな。\nさっそく練習用リポジトリを自動生成してみようぜ！',
+      "よし、準備はできたな。\nさっそく練習用リポジトリを自動生成してみようぜ！",
     repoCreatedDialogue:
-      'よし、GitHub上で練習用リポジトリが自動生成されたな。『GitHubでリポジトリを開く ↗』やターミナルで状態を確認して「提出する」を押そうぜ！',
+      "よし、GitHub上で練習用リポジトリが自動生成されたな。『GitHubでリポジトリを開く ↗』やターミナルで状態を確認して「提出する」を押そうぜ！",
     clearedDialogue:
-      'ふん、まあ最初の一歩としては悪くない。次は実際に履歴を記録してもらうぞ！',
-    targetFile: 'README.md',
+      "ふん、まあ最初の一歩としては悪くない。次は実際に履歴を記録してもらうぞ！",
+    targetFile: "README.md",
     sampleCode: `# GitBuddy 練習用プロジェクト\n\n第1話：リポジトリの作成と確認\nGitHub上でリポジトリが正しく作成されているか確認しよう！`,
     initialMissions: [
-      'GitHubアカウントの連携',
-      '練習用リポジトリの自動生成',
-      'リポジトリの状態を確認する（git status 等）',
+      "GitHubアカウントの連携",
+      "練習用リポジトリの自動生成",
+      "リポジトリの状態を確認する（git status 等）",
     ],
   },
-  '2': {
-    title: '第2話「開発の記録」',
+  "2": {
+    title: "第2話「開発の記録」",
     description:
       '中央のエディタでファイルを編集し、下のターミナルに git add . → git commit -m "update" → git push を入力して変更履歴を残してください。',
-    characterName: 'アキ',
+    characterName: "アキ",
     initialDialogue:
-      '変更履歴を残す練習だよ！まずは練習用リポジトリを作って、エディタでコードを編集してみよう！',
+      "変更履歴を残す練習だよ！まずは練習用リポジトリを作って、エディタでコードを編集してみよう！",
     repoCreatedDialogue:
       'リポジトリの準備ができたね！中央のエディタで文字を編集したら、下のターミナルで git add . と git commit -m "更新"、git push を打ってみよう！',
     clearedDialogue:
-      '完璧！ちゃんと変更履歴が残せてるね。これなら間違えても過去の記録に戻れるよ！',
-    targetFile: 'index.html',
+      "完璧！ちゃんと変更履歴が残せてるね。これなら間違えても過去の記録に戻れるよ！",
+    targetFile: "index.html",
     sampleCode: `<!DOCTYPE html>\n<html lang="ja">\n  <head>\n    <meta charset="UTF-8" />\n    <title>学園祭アプリ</title>\n  </head>\n  <body>\n    <h1>変更履歴を記録しよう！</h1>\n  </body>\n</html>`,
     initialMissions: [
-      '練習用リポジトリを用意する',
-      'ファイルを編集して git add / commit する',
-      'git push でリモートへ変更を送信する',
+      "練習用リポジトリを用意する",
+      "ファイルを編集して git add / commit する",
+      "git push でリモートへ変更を送信する",
     ],
   },
-  '3': {
-    title: '第3話「仲間とつながる場所」',
+  "3": {
+    title: "第3話「仲間とつながる場所」",
     description:
-      'ローカルリポジトリとGitHub上のリモートリポジトリを同期（git pull / git push）してください。',
-    characterName: 'レン',
+      "ローカルリポジトリとGitHub上のリモートリポジトリを同期（git pull / git push）してください。",
+    characterName: "レン",
     initialDialogue:
-      'リモートリポジトリとの同期を実践するぞ。まずは練習用リポジトリを生成しろ。',
+      "リモートリポジトリとの同期を実践するぞ。まずは練習用リポジトリを生成しろ。",
     repoCreatedDialogue:
-      'リポジトリが生成された。ターミナルで git pull を実行し、編集後に git add . / git commit / git push で同期しろ。',
+      "リポジトリが生成された。ターミナルで git pull を実行し、編集後に git add . / git commit / git push で同期しろ。",
     clearedDialogue:
-      'よし、リモートとの同期が確認できた。これでチーム開発の土台が整ったな。',
-    targetFile: 'login.html',
+      "よし、リモートとの同期が確認できた。これでチーム開発の土台が整ったな。",
+    targetFile: "login.html",
     sampleCode: `<!-- ログイン画面ベース -->\n<div class="login-container">\n  <h2>学園祭アプリ ログイン</h2>\n</div>`,
     initialMissions: [
-      'git pull で最新データを取り込む',
-      'ファイルを編集してコミットする',
-      'git push で変更をリモートへ送信する',
+      "git pull で最新データを取り込む",
+      "ファイルを編集してコミットする",
+      "git push で変更をリモートへ送信する",
     ],
   },
-  '4': {
-    title: '第4話「交差する開発」',
+  "4": {
+    title: "第4話「交差する開発」",
     description:
-      'mainブランチを汚さないよう、ターミナルで git switch -c feature-a（または git branch）を実行し、作業ブランチで変更をPushしてください。',
-    characterName: 'レン',
+      "mainブランチを汚さないよう、ターミナルで git switch -c feature-a（または git branch）を実行し、作業ブランチで変更をPushしてください。",
+    characterName: "レン",
     initialDialogue:
-      '全員が直接 main にプッシュすると作業が衝突する。自分専用のブランチを切って作業を分離しろ。',
+      "全員が直接 main にプッシュすると作業が衝突する。自分専用のブランチを切って作業を分離しろ。",
     repoCreatedDialogue:
-      'ターミナルで git switch -c feature-a と打って作業用ブランチを作成・移動し、編集後にコミット＆プッシュしろ。',
+      "ターミナルで git switch -c feature-a と打って作業用ブランチを作成・移動し、編集後にコミット＆プッシュしろ。",
     clearedDialogue:
-      'よし、綺麗に作業が分離できているな。これで互いの開発を邪魔せずに済む。',
-    targetFile: 'app.js',
+      "よし、綺麗に作業が分離できているな。これで互いの開発を邪魔せずに済む。",
+    targetFile: "app.js",
     sampleCode: `// 作業用ブランチで機能を開発\nfunction initApp() {\n  console.log("Branch feature ready!");\n}`,
     initialMissions: [
-      'デフォルト以外の作業用ブランチを作成する',
-      '作業用ブランチでコミットを作成する',
-      '作成したブランチをGitHubへ push する',
+      "デフォルト以外の作業用ブランチを作成する",
+      "作業用ブランチでコミットを作成する",
+      "作成したブランチをGitHubへ push する",
     ],
   },
-  '5': {
-    title: '第5話「開発の衝突」',
+  "5": {
+    title: "第5話「開発の衝突」",
     description:
-      'エディタ内のコンフリクトマーカー（<<<<<<< / ======= / >>>>>>>）を消して正しいコードに修正し、コミット・プッシュしてください。',
-    characterName: 'カイ',
+      "エディタ内のコンフリクトマーカー（<<<<<<< / ======= / >>>>>>>）を消して正しいコードに修正し、コミット・プッシュしてください。",
+    characterName: "カイ",
     initialDialogue:
-      'ついにコンフリクトを踏んだな。ビビるな、記号の意味を見極めて正しいコードに修正しろ！',
+      "ついにコンフリクトを踏んだな。ビビるな、記号の意味を見極めて正しいコードに修正しろ！",
     repoCreatedDialogue:
-      'エディタの <<<<<<< HEAD と >>>>>>> の不要な記号を消してコードを統合し、ターミナルでコミット＆プッシュしろ！',
+      "エディタの <<<<<<< HEAD と >>>>>>> の不要な記号を消してコードを統合し、ターミナルでコミット＆プッシュしろ！",
     clearedDialogue:
-      '…お前、前よりずっとマジになったな。競合を自力で解決できれば一人前だ。',
-    targetFile: 'style.css',
+      "…お前、前よりずっとマジになったな。競合を自力で解決できれば一人前だ。",
+    targetFile: "style.css",
     sampleCode: `/* コンフリクトを解消して正しいスタイルに修正しよう */\n.btn-primary {\n<<<<<<< HEAD\n  background-color: #ef4444;\n=======\n  background-color: #3b82f6;\n>>>>>>> feature/button-color\n  color: #ffffff;\n}`,
     initialMissions: [
-      '競合マーカー（<<<<<<< / >>>>>>>）を解消する',
-      '正しいコードに修正してコミットする',
-      '解消結果をリモートへ push する',
+      "競合マーカー（<<<<<<< / >>>>>>>）を解消する",
+      "正しいコードに修正してコミットする",
+      "解消結果をリモートへ push する",
     ],
   },
-  '6': {
-    title: '第6話「コードを提出せよ」',
+  "6": {
+    title: "第6話「コードを提出せよ」",
     description:
-      '作業ブランチの変更を main ブランチへ取り込むため、コミット＆プッシュ後に Pull Request（gh pr create）を作成してください。',
-    characterName: 'カイ',
+      "作業ブランチの変更を main ブランチへ取り込むため、コミット＆プッシュ後に Pull Request（gh pr create）を作成してください。",
+    characterName: "カイ",
     initialDialogue:
-      '人間の目を通さずに main へ混ぜるのは危険だ。Pull Request を作って俺たちに変更を提出しろ！',
+      "人間の目を通さずに main へ混ぜるのは危険だ。Pull Request を作って俺たちに変更を提出しろ！",
     repoCreatedDialogue:
-      '作業ブランチ（git switch -c fix-ui）でコミット＆プッシュしたら、GitHubまたは gh pr create で PR を作成しろ！',
-    clearedDialogue:
-      'コードの可読性も悪くない。LGTM（問題なし）だ！',
-    targetFile: 'feature.js',
+      "作業ブランチ（git switch -c fix-ui）でコミット＆プッシュしたら、GitHubまたは gh pr create で PR を作成しろ！",
+    clearedDialogue: "コードの可読性も悪くない。LGTM（問題なし）だ！",
+    targetFile: "feature.js",
     sampleCode: `// Pull Request 提出用コード\nexport function submitFeature() {\n  return "Ready for review!";\n}`,
     initialMissions: [
-      '作業用ブランチにコミットを push する',
-      'Pull Request（PR）を作成する',
-      'PRの準備完了を確認する',
+      "作業用ブランチにコミットを push する",
+      "Pull Request（PR）を作成する",
+      "PRの準備完了を確認する",
     ],
   },
-  '7': {
-    title: '第7話「開発チームの司令塔」',
+  "7": {
+    title: "第7話「開発チームの司令塔」",
     description:
-      'GitHub Flow（ブランチ作成 → コミット＆プッシュ → PR作成）に沿ってタスクを進行・提出してください。',
-    characterName: 'レン',
+      "GitHub Flow（ブランチ作成 → コミット＆プッシュ → PR作成）に沿ってタスクを進行・提出してください。",
+    characterName: "レン",
     initialDialogue:
-      '司令塔としての仕事だ。開発フローを回して、タスクを確実に形にしろ。',
+      "司令塔としての仕事だ。開発フローを回して、タスクを確実に形にしろ。",
     repoCreatedDialogue:
-      'タスク用のブランチを切り（git switch -c task-7）、変更をプッシュして Pull Request を提出しろ。',
-    clearedDialogue:
-      '見事な采配だ。今のキミはチーム開発を管理できる存在だな。',
-    targetFile: 'ranking.js',
+      "タスク用のブランチを切り（git switch -c task-7）、変更をプッシュして Pull Request を提出しろ。",
+    clearedDialogue: "見事な采配だ。今のキミはチーム開発を管理できる存在だな。",
+    targetFile: "ranking.js",
     sampleCode: `// ランキング機能APIタスク\nexport const getRanking = () => {\n  return [];\n};`,
     initialMissions: [
-      'タスク用ブランチを作成する',
-      '実装コミットを push する',
-      'Pull Request を作成して提出する',
+      "タスク用ブランチを作成する",
+      "実装コミットを push する",
+      "Pull Request を作成して提出する",
     ],
   },
-  '8': {
-    title: '第8話「予期せぬエラー」',
+  "8": {
+    title: "第8話「予期せぬエラー」",
     description:
-      'エディタ内の status-error を status-ok に修正し、安全な方法で復旧コミットをプッシュしてください。',
-    characterName: 'アキ',
+      "エディタ内の status-error を status-ok に修正し、安全な方法で復旧コミットをプッシュしてください。",
+    characterName: "アキ",
     initialDialogue:
-      '落ち着いて！git log や git diff で原因を調べて、安全な方法でアプリを復旧させよう！',
+      "落ち着いて！git log や git diff で原因を調べて、安全な方法でアプリを復旧させよう！",
     repoCreatedDialogue:
-      'index.html の status-error を status-ok に修正したら、新しいコミットを作って git push してね！',
+      "index.html の status-error を status-ok に修正したら、新しいコミットを作って git push してね！",
     clearedDialogue:
-      '動いた……！アプリが完全に復活したよ！トラブル対応もバッチリだね。',
-    targetFile: 'index.html',
+      "動いた……！アプリが完全に復活したよ！トラブル対応もバッチリだね。",
+    targetFile: "index.html",
     sampleCode: `<!-- バグ発生中：status-error を status-ok に修正しよう -->\n<div id="app" class="status-error">\n  <p>システムエラー発生中</p>\n</div>`,
     initialMissions: [
-      '不具合の原因箇所を確認する',
-      'status-error を status-ok に修正する',
-      '復旧コミットをリモートへ push する',
+      "不具合の原因箇所を確認する",
+      "status-error を status-ok に修正する",
+      "復旧コミットをリモートへ push する",
     ],
   },
-  '9': {
-    title: '第9話「僕たちの完成形」',
+  "9": {
+    title: "第9話「僕たちの完成形」",
     description:
-      'これまでの総仕上げです。ブランチ作成、実装コミットのプッシュ、Pull Request作成までの一連の開発フローを実践してください。',
-    characterName: 'ミナ',
+      "これまでの総仕上げです。ブランチ作成、実装コミットのプッシュ、Pull Request作成までの一連の開発フローを実践してください。",
+    characterName: "ミナ",
     initialDialogue:
-      '私たちが作ったデザインと機能、ひとつに繋げよう！\nこれまでの全部の力を合わせて、いってらっしゃい！',
+      "私たちが作ったデザインと機能、ひとつに繋げよう！\nこれまでの全部の力を合わせて、いってらっしゃい！",
     repoCreatedDialogue:
-      'リポジトリ準備OK！ブランチを作って、最後の機能をコミット＆プッシュして、PRを出そう！',
+      "リポジトリ準備OK！ブランチを作って、最後の機能をコミット＆プッシュして、PRを出そう！",
     clearedDialogue:
-      'やったーーー！！アプリが完成したよ！会場のお客さんもみんな笑顔で使ってくれてるよ！',
-    targetFile: 'festival-app.js',
+      "やったーーー！！アプリが完成したよ！会場のお客さんもみんな笑顔で使ってくれてるよ！",
+    targetFile: "festival-app.js",
     sampleCode: `// 学園祭アプリ 完成版\nexport function launchFestivalApp() {\n  console.log("GitBuddy Festival App Launched!");\n}`,
     initialMissions: [
-      '最終仕上げ用のブランチを作成する',
-      '仕上げの実装をコミット＆push する',
-      '完成版の Pull Request を提出する',
+      "最終仕上げ用のブランチを作成する",
+      "仕上げの実装をコミット＆push する",
+      "完成版の Pull Request を提出する",
     ],
   },
 };
@@ -283,11 +278,11 @@ export default function QuestPlayPage() {
 function QuestPlayContent() {
   const router = useRouter();
   const params = useParams();
-  const questId = String(params?.id ?? '1');
+  const questId = String(params?.id ?? "1");
 
-  const quest = QUEST_MASTER[questId] ?? QUEST_MASTER['1'];
+  const quest = QUEST_MASTER[questId] ?? QUEST_MASTER["1"];
   const character =
-    CHARACTER_CONFIG[quest.characterName] ?? CHARACTER_CONFIG['カイ'];
+    CHARACTER_CONFIG[quest.characterName] ?? CHARACTER_CONFIG["カイ"];
 
   // クエスト進捗の読み込み完了フラグ
   const [isProgressLoaded, setIsProgressLoaded] = useState(false);
@@ -308,27 +303,27 @@ function QuestPlayContent() {
   // ★ VS Code風エディタで編集可能なファイル管理ステート
   const [activeFile, setActiveFile] = useState<string>(quest.targetFile);
   const [files, setFiles] = useState<Record<string, string>>(() => {
-  const readmeContent = `# GitBuddy Quest 0${questId}
+    const readmeContent = `# GitBuddy Quest 0${questId}
 
   ${quest.title}
   ${quest.description}`;
 
-    if (quest.targetFile === 'README.md') {
+    if (quest.targetFile === "README.md") {
       return {
-        'README.md': quest.sampleCode,
+        "README.md": quest.sampleCode,
       };
     }
 
     return {
       [quest.targetFile]: quest.sampleCode,
-      'README.md': readmeContent,
+      "README.md": readmeContent,
     };
   });
   const [isDirty, setIsDirty] = useState(false);
 
   // ★ ターミナル入力・擬似Git状態管理
-  const [commandInput, setCommandInput] = useState('');
-  const [currentBranch, setCurrentBranch] = useState('main');
+  const [commandInput, setCommandInput] = useState("");
+  const [currentBranch, setCurrentBranch] = useState("main");
   const [hasStaged, setHasStaged] = useState(false);
   const [hasCommitted, setHasCommitted] = useState(false);
   const [hasPushed, setHasPushed] = useState(false);
@@ -341,67 +336,67 @@ function QuestPlayContent() {
       id: `m-${idx}`,
       label,
       completed: false,
-    }))
+    })),
   );
 
   const [dialogue, setDialogue] = useState<string>(quest.initialDialogue);
 
   const [logs, setLogs] = useState<QuestSyncLog[]>([
     {
-      timestamp: '09:30:00',
+      timestamp: "09:30:00",
       message: `Quest 0${questId} の実践画面を起動しました（エディタ編集・ターミナル入力が可能です）`,
-      type: 'info',
+      type: "info",
     },
   ]);
 
   // 保存されているクエスト進捗を復元
-useEffect(() => {
-  // クエストごとの初期状態にリセット
-  setRepoInfo(null);
-  setActiveFile(quest.targetFile);
+  useEffect(() => {
+    // クエストごとの初期状態にリセット
+    setRepoInfo(null);
+    setActiveFile(quest.targetFile);
 
-  const readmeContent = `# GitBuddy Quest 0${questId}
+    const readmeContent = `# GitBuddy Quest 0${questId}
 
 ${quest.title}
 ${quest.description}`;
 
-  setFiles(
-    quest.targetFile === 'README.md'
-      ? { 'README.md': quest.sampleCode }
-      : {
-          [quest.targetFile]: quest.sampleCode,
-          'README.md': readmeContent,
-        }
-  );
+    setFiles(
+      quest.targetFile === "README.md"
+        ? { "README.md": quest.sampleCode }
+        : {
+            [quest.targetFile]: quest.sampleCode,
+            "README.md": readmeContent,
+          },
+    );
 
-  setIsDirty(false);
-  setCurrentBranch('main');
-  setHasStaged(false);
-  setHasCommitted(false);
-  setHasPushed(false);
-  setHasPullRequest(false);
+    setIsDirty(false);
+    setCurrentBranch("main");
+    setHasStaged(false);
+    setHasCommitted(false);
+    setHasPushed(false);
+    setHasPullRequest(false);
 
-  setMissions(
-    quest.initialMissions.map((label, idx) => ({
-      id: `m-${idx}`,
-      label,
-      completed: false,
-    }))
-  );
+    setMissions(
+      quest.initialMissions.map((label, idx) => ({
+        id: `m-${idx}`,
+        label,
+        completed: false,
+      })),
+    );
 
-  setDialogue(quest.initialDialogue);
+    setDialogue(quest.initialDialogue);
 
-  setLogs([
-    {
-      timestamp: '09:30:00',
-      message: `Quest 0${questId} の実践画面を起動しました（エディタ編集・ターミナル入力が可能です）`,
-      type: 'info',
-    },
-  ]);
+    setLogs([
+      {
+        timestamp: "09:30:00",
+        message: `Quest 0${questId} の実践画面を起動しました（エディタ編集・ターミナル入力が可能です）`,
+        type: "info",
+      },
+    ]);
 
-  const savedProgress = loadQuestProgress(questId);
+    const savedProgress = loadQuestProgress(questId);
 
-  if (savedProgress) {
+    if (savedProgress) {
       if (savedProgress.repoInfo !== undefined) {
         setRepoInfo(savedProgress.repoInfo);
       }
@@ -471,16 +466,15 @@ ${quest.description}`;
       missions,
       dialogue,
       logs,
-      
     };
 
     try {
       window.localStorage.setItem(
         getQuestStorageKey(questId),
-        JSON.stringify(progress)
+        JSON.stringify(progress),
       );
     } catch (error) {
-      console.error('クエスト進捗の保存に失敗しました:', error);
+      console.error("クエスト進捗の保存に失敗しました:", error);
     }
   }, [
     isProgressLoaded,
@@ -502,33 +496,33 @@ ${quest.description}`;
 
   // ログ追加時にターミナルを自動スクロール
   useEffect(() => {
-    terminalEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    terminalEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [logs]);
 
   const completedCount = missions.filter((m) => m.completed).length;
-  const getCurrentTime = () => new Date().toTimeString().split(' ')[0];
+  const getCurrentTime = () => new Date().toTimeString().split(" ")[0];
 
   // ミッションの特定ステップを完了にするヘルパー
   const completeMissionStep = (index: number) => {
     setMissions((prev) =>
-      prev.map((m, idx) => (idx === index ? { ...m, completed: true } : m))
+      prev.map((m, idx) => (idx === index ? { ...m, completed: true } : m)),
     );
   };
 
   // クリア済みクエストIDを localStorage に保存するヘルパー
   const markQuestAsCompleted = (id: string) => {
     try {
-      const saved = window.localStorage.getItem('gitbuddy_completed_quests');
+      const saved = window.localStorage.getItem("gitbuddy_completed_quests");
       const parsed = saved ? JSON.parse(saved) : [];
       const next = Array.from(
         new Set([
           ...(Array.isArray(parsed) ? parsed.map(String) : []),
           String(id),
-        ])
+        ]),
       );
       window.localStorage.setItem(
-        'gitbuddy_completed_quests',
-        JSON.stringify(next)
+        "gitbuddy_completed_quests",
+        JSON.stringify(next),
       );
     } catch {
       // 保存失敗時は無視
@@ -545,21 +539,21 @@ ${quest.description}`;
 
     // 第5話：コンフリクトマーカーが消えたら1つ目のミッション達成
     if (
-      questId === '5' &&
-      activeFile === 'style.css' &&
-      !newValue.includes('<<<<<<<') &&
-      !newValue.includes('=======') &&
-      !newValue.includes('>>>>>>>')
+      questId === "5" &&
+      activeFile === "style.css" &&
+      !newValue.includes("<<<<<<<") &&
+      !newValue.includes("=======") &&
+      !newValue.includes(">>>>>>>")
     ) {
       completeMissionStep(0);
     }
 
     // 第8話：status-error が消えて status-ok になったら2つ目のミッション達成
     if (
-      questId === '8' &&
-      activeFile === 'index.html' &&
-      !newValue.includes('status-error') &&
-      newValue.includes('status-ok')
+      questId === "8" &&
+      activeFile === "index.html" &&
+      !newValue.includes("status-error") &&
+      newValue.includes("status-ok")
     ) {
       completeMissionStep(1);
     }
@@ -573,7 +567,7 @@ ${quest.description}`;
       {
         timestamp: getCurrentTime(),
         message: `💾 ${activeFile} を保存しました`,
-        type: 'info',
+        type: "info",
       },
     ]);
   };
@@ -584,7 +578,7 @@ ${quest.description}`;
     const rawCmd = commandInput.trim();
     if (!rawCmd) return;
 
-    setCommandInput('');
+    setCommandInput("");
     const now = getCurrentTime();
 
     // 入力されたコマンドをログに表示
@@ -592,16 +586,16 @@ ${quest.description}`;
       ...prev,
       {
         timestamp: now,
-        message: `PS C:\\GitBuddy\\${repoInfo?.repo ?? 'my-project'}> ${rawCmd}`,
-        type: 'command',
+        message: `PS C:\\GitBuddy\\${repoInfo?.repo ?? "my-project"}> ${rawCmd}`,
+        type: "command",
       },
     ]);
 
     const cmd = rawCmd.toLowerCase();
 
     // 1. git status
-    if (cmd === 'git status') {
-      if (questId === '1') {
+    if (cmd === "git status") {
+      if (questId === "1") {
         completeMissionStep(2);
       }
       setLogs((prev) => [
@@ -610,28 +604,28 @@ ${quest.description}`;
           timestamp: now,
           message: `On branch ${currentBranch} / ${
             hasStaged
-              ? 'Changes to be committed (staged)'
+              ? "Changes to be committed (staged)"
               : isDirty || files[quest.targetFile] !== quest.sampleCode
-              ? 'Changes not staged for commit: modified ' + activeFile
-              : 'nothing to commit, working tree clean'
+                ? "Changes not staged for commit: modified " + activeFile
+                : "nothing to commit, working tree clean"
           }`,
-          type: 'info',
+          type: "info",
         },
       ]);
       return;
     }
 
     // 2. git pull / git clone
-    if (cmd.startsWith('git pull') || cmd.startsWith('git clone')) {
-      if (questId === '3') {
+    if (cmd.startsWith("git pull") || cmd.startsWith("git clone")) {
+      if (questId === "3") {
         completeMissionStep(0);
       }
       setLogs((prev) => [
         ...prev,
         {
           timestamp: now,
-          message: 'Already up to date. リモートリポジトリと同期しました。',
-          type: 'success',
+          message: "Already up to date. リモートリポジトリと同期しました。",
+          type: "success",
         },
       ]);
       return;
@@ -639,16 +633,16 @@ ${quest.description}`;
 
     // 3. git branch / git switch / git checkout -b
     if (
-      cmd.startsWith('git branch ') ||
-      cmd.startsWith('git switch ') ||
-      cmd.startsWith('git checkout -b ') ||
-      cmd.startsWith('git checkout ')
+      cmd.startsWith("git branch ") ||
+      cmd.startsWith("git switch ") ||
+      cmd.startsWith("git checkout -b ") ||
+      cmd.startsWith("git checkout ")
     ) {
       const parts = rawCmd.split(/\s+/);
       const branchName = parts[parts.length - 1];
-      if (branchName && branchName !== 'main' && !branchName.startsWith('-')) {
+      if (branchName && branchName !== "main" && !branchName.startsWith("-")) {
         setCurrentBranch(branchName);
-        if (['4', '6', '7', '9'].includes(questId)) {
+        if (["4", "6", "7", "9"].includes(questId)) {
           completeMissionStep(0);
         }
         setLogs((prev) => [
@@ -656,11 +650,11 @@ ${quest.description}`;
           {
             timestamp: now,
             message: `Switched to a new branch '${branchName}'`,
-            type: 'success',
+            type: "success",
           },
         ]);
         setDialogue(
-          `よし、ブランチ「${branchName}」に切り替わったな！次は変更をコミット＆プッシュしようぜ！`
+          `よし、ブランチ「${branchName}」に切り替わったな！次は変更をコミット＆プッシュしようぜ！`,
         );
       } else {
         setLogs((prev) => [
@@ -668,7 +662,7 @@ ${quest.description}`;
           {
             timestamp: now,
             message: `Current branch: ${currentBranch}（作業用ブランチ名を指定してください 例: git switch -c feature-1）`,
-            type: 'info',
+            type: "info",
           },
         ]);
       }
@@ -676,37 +670,37 @@ ${quest.description}`;
     }
 
     // 4. git add
-    if (cmd.startsWith('git add')) {
+    if (cmd.startsWith("git add")) {
       setIsDirty(false);
       setHasStaged(true);
       setLogs((prev) => [
         ...prev,
         {
           timestamp: now,
-          message: '変更をステージングエリア（index）に追加しました。',
-          type: 'success',
+          message: "変更をステージングエリア（index）に追加しました。",
+          type: "success",
         },
       ]);
       return;
     }
 
     // 5. git commit
-    if (cmd.startsWith('git commit')) {
+    if (cmd.startsWith("git commit")) {
       if (!hasStaged && files[quest.targetFile] === quest.sampleCode) {
         setLogs((prev) => [
           ...prev,
           {
             timestamp: now,
             message:
-              'コミットする変更がありません。先に上のエディタでコードを編集し、git add . を実行してください。',
-            type: 'error',
+              "コミットする変更がありません。先に上のエディタでコードを編集し、git add . を実行してください。",
+            type: "error",
           },
         ]);
         return;
       }
       setHasStaged(false);
       setHasCommitted(true);
-      if (['2', '3', '4', '5'].includes(questId)) {
+      if (["2", "3", "4", "5"].includes(questId)) {
         completeMissionStep(1);
       }
       setLogs((prev) => [
@@ -714,35 +708,35 @@ ${quest.description}`;
         {
           timestamp: now,
           message: `[${currentBranch} 1a2b3c4] コミットを作成しました！`,
-          type: 'success',
+          type: "success",
         },
       ]);
       setDialogue(
-        'コミット成功だ！次は git push でリモートリポジトリに送信しよう！'
+        "コミット成功だ！次は git push でリモートリポジトリに送信しよう！",
       );
       return;
     }
 
     // 6. git push
-    if (cmd.startsWith('git push')) {
+    if (cmd.startsWith("git push")) {
       if (!hasCommitted || hasStaged) {
         setLogs((prev) => [
           ...prev,
           {
             timestamp: now,
             message:
-              'Everything up-to-date（プッシュする新しいコミットがありません。先に編集 → git add . → git commit を実行してください）',
-            type: 'error',
+              "Everything up-to-date（プッシュする新しいコミットがありません。先に編集 → git add . → git commit を実行してください）",
+            type: "error",
           },
         ]);
         return;
       }
       setHasPushed(true);
 
-      if (['2', '3', '4', '5', '8'].includes(questId)) {
+      if (["2", "3", "4", "5", "8"].includes(questId)) {
         completeMissionStep(2);
       }
-      if (['6', '7', '9'].includes(questId)) {
+      if (["6", "7", "9"].includes(questId)) {
         completeMissionStep(0);
         completeMissionStep(1);
       }
@@ -751,29 +745,29 @@ ${quest.description}`;
         ...prev,
         {
           timestamp: now,
-          message: `To github.com:${repoInfo?.owner ?? 'user'}/${
-            repoInfo?.repo ?? 'repo'
+          message: `To github.com:${repoInfo?.owner ?? "user"}/${
+            repoInfo?.repo ?? "repo"
           }.git -> ${currentBranch} (プッシュ完了)`,
-          type: 'success',
+          type: "success",
         },
       ]);
 
-      if (['6', '7', '9'].includes(questId)) {
+      if (["6", "7", "9"].includes(questId)) {
         setDialogue(
-          'プッシュ完了！最後は gh pr create と入力して Pull Request を作成しよう！'
+          "プッシュ完了！最後は gh pr create と入力して Pull Request を作成しよう！",
         );
       } else {
         setDialogue(
-          'リモートへのプッシュが完了したぞ！右下の「▶ 提出する」ボタンからクリア判定を受けよう！'
+          "リモートへのプッシュが完了したぞ！右下の「▶ 提出する」ボタンからクリア判定を受けよう！",
         );
       }
       return;
     }
 
     // 7. gh pr create (Pull Request 作成)
-    if (cmd.startsWith('gh pr create') || cmd === 'pr') {
+    if (cmd.startsWith("gh pr create") || cmd === "pr") {
       setHasPullRequest(true);
-      if (['6', '7', '9'].includes(questId)) {
+      if (["6", "7", "9"].includes(questId)) {
         completeMissionStep(1);
         completeMissionStep(2);
       }
@@ -782,43 +776,42 @@ ${quest.description}`;
         {
           timestamp: now,
           message: `Pull Request #1 を作成しました (${currentBranch} -> main)`,
-          type: 'success',
+          type: "success",
         },
       ]);
       setDialogue(
-        'Pull Request の作成を確認したぞ！右下の「▶ 提出する」を押して完了だ！'
+        "Pull Request の作成を確認したぞ！右下の「▶ 提出する」を押して完了だ！",
       );
       return;
     }
 
     // 8. git log / git diff
-    if (cmd.startsWith('git log') || cmd.startsWith('git diff')) {
-      if (questId === '8') {
+    if (cmd.startsWith("git log") || cmd.startsWith("git diff")) {
+      if (questId === "8") {
         completeMissionStep(0);
       }
       setLogs((prev) => [
         ...prev,
         {
           timestamp: now,
-          message:
-            cmd.startsWith('git diff')
-              ? `- <div id="app" class="status-error">\n+ <div id="app" class="status-ok">`
-              : `commit 8f9e0d1 (HEAD -> ${currentBranch}) fix: check status`,
-          type: 'info',
+          message: cmd.startsWith("git diff")
+            ? `- <div id="app" class="status-error">\n+ <div id="app" class="status-ok">`
+            : `commit 8f9e0d1 (HEAD -> ${currentBranch}) fix: check status`,
+          type: "info",
         },
       ]);
       return;
     }
 
     // 9. help
-    if (cmd === 'help') {
+    if (cmd === "help") {
       setLogs((prev) => [
         ...prev,
         {
           timestamp: now,
           message:
             '使用可能コマンド: git status / git add . / git commit -m "msg" / git push / git pull / git switch -c ブランチ名 / gh pr create',
-          type: 'info',
+          type: "info",
         },
       ]);
       return;
@@ -830,7 +823,7 @@ ${quest.description}`;
       {
         timestamp: now,
         message: `コマンド '${rawCmd}' を認識しました。（ヒント: help と打つと使えるコマンド一覧が見られます）`,
-        type: 'info',
+        type: "info",
       },
     ]);
   };
@@ -842,14 +835,14 @@ ${quest.description}`;
       if (USE_MOCK_API) {
         await new Promise((resolve) => setTimeout(resolve, 600));
         const mockData = {
-          owner: 'gitbuddy-user',
+          owner: "gitbuddy-user",
           repo: `gitbuddy-quest-0${questId}`,
           url: `https://github.com/gitbuddy-user/gitbuddy-quest-0${questId}`,
         };
         setRepoInfo(mockData);
-        if (['1', '2'].includes(questId)) {
+        if (["1", "2"].includes(questId)) {
           completeMissionStep(0);
-          if (questId === '1') completeMissionStep(1);
+          if (questId === "1") completeMissionStep(1);
         }
         setDialogue(quest.repoCreatedDialogue);
         setLogs((prev) => [
@@ -857,20 +850,20 @@ ${quest.description}`;
           {
             timestamp: getCurrentTime(),
             message: `[DEMO] 練習用リポジトリを作成しました: ${mockData.url}`,
-            type: 'success',
+            type: "success",
           },
         ]);
         return;
       }
 
-      const res = await fetch('/api/practice-repo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/practice-repo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ questId }),
       });
 
       if (!res.ok) {
-        throw new Error('リポジトリの自動生成に失敗しました');
+        throw new Error("リポジトリの自動生成に失敗しました");
       }
 
       const data = await res.json();
@@ -882,7 +875,7 @@ ${quest.description}`;
         {
           timestamp: getCurrentTime(),
           message: `練習用リポジトリを作成しました: ${data.url}`,
-          type: 'success',
+          type: "success",
         },
       ]);
     } catch (error) {
@@ -891,8 +884,8 @@ ${quest.description}`;
         {
           timestamp: getCurrentTime(),
           message:
-            error instanceof Error ? error.message : 'リポジトリ生成エラー',
-          type: 'error',
+            error instanceof Error ? error.message : "リポジトリ生成エラー",
+          type: "error",
         },
       ]);
     } finally {
@@ -904,7 +897,7 @@ ${quest.description}`;
   const handleCheckSubmission = async () => {
     if (!repoInfo) {
       setDialogue(
-        'おいおい、まずは左のボタンから練習用リポジトリを作らないと判定できないぜ？'
+        "おいおい、まずは左のボタンから練習用リポジトリを作らないと判定できないぜ？",
       );
       return;
     }
@@ -919,9 +912,8 @@ ${quest.description}`;
           ...prev,
           {
             timestamp: getCurrentTime(),
-            message:
-              'すべての達成条件を確認しました！クリア画面へ移動します…',
-            type: 'success',
+            message: "すべての達成条件を確認しました！クリア画面へ移動します…",
+            type: "success",
           },
         ]);
         markQuestAsCompleted(questId);
@@ -931,9 +923,9 @@ ${quest.description}`;
         return;
       }
 
-      const res = await fetch('/api/quest-check', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/quest-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           questId,
           owner: repoInfo.owner,
@@ -954,7 +946,7 @@ ${quest.description}`;
           id: `check-${idx}`,
           label: check.message,
           completed: check.passed,
-        }))
+        })),
       );
 
       if (result.passed) {
@@ -963,8 +955,8 @@ ${quest.description}`;
           ...prev,
           {
             timestamp: getCurrentTime(),
-            message: 'すべての達成条件を確認しました！クリア画面へ移動します…',
-            type: 'success',
+            message: "すべての達成条件を確認しました！クリア画面へ移動します…",
+            type: "success",
           },
         ]);
         markQuestAsCompleted(questId);
@@ -975,14 +967,14 @@ ${quest.description}`;
         const firstFailed = result.checks.find((c) => !c.passed);
         if (firstFailed) {
           setDialogue(
-            `まだ終わっていない条件があるぜ。「${firstFailed.message}」を確認しな！`
+            `まだ終わっていない条件があるぜ。「${firstFailed.message}」を確認しな！`,
           );
           setLogs((prev) => [
             ...prev,
             {
               timestamp: getCurrentTime(),
               message: `未達成: ${firstFailed.message}`,
-              type: 'error',
+              type: "error",
             },
           ]);
         }
@@ -991,10 +983,10 @@ ${quest.description}`;
       const errorMessage =
         error instanceof Error
           ? error.message
-          : 'クリア判定中に予期しないエラーが発生しました。';
+          : "クリア判定中に予期しないエラーが発生しました。";
 
       setDialogue(
-        'クリア判定に失敗したみたいだ。通信環境を確認して、もう一度試してくれ！'
+        "クリア判定に失敗したみたいだ。通信環境を確認して、もう一度試してくれ！",
       );
 
       setLogs((prev) => [
@@ -1002,7 +994,7 @@ ${quest.description}`;
         {
           timestamp: getCurrentTime(),
           message: errorMessage,
-          type: 'error',
+          type: "error",
         },
       ]);
     } finally {
@@ -1010,8 +1002,8 @@ ${quest.description}`;
     }
   };
 
-  const currentCode = files[activeFile] ?? '';
-  const lineCount = currentCode.split('\n').length;
+  const currentCode = files[activeFile] ?? "";
+  const lineCount = currentCode.split("\n").length;
 
   return (
     <div className="quest-play-wrapper">
@@ -1034,7 +1026,9 @@ ${quest.description}`;
               transparent
             ),
             linear-gradient(to bottom, #e6f0ff, #f3f7ff, #dce8ff);
-          background-size: 96px 96px, 100% 100%;
+          background-size:
+            96px 96px,
+            100% 100%;
         }
       `}</style>
 
@@ -1077,7 +1071,7 @@ ${quest.description}`;
               href={`/quest/${questId}`}
               className="hover:underline hover:text-blue-700 transition"
             >
-              {questId === '9' ? 'Final Quest' : `Quest 0${questId}`}
+              {questId === "9" ? "Final Quest" : `Quest 0${questId}`}
             </Link>
           </nav>
 
@@ -1106,7 +1100,7 @@ ${quest.description}`;
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-gradient-to-r from-[#5a94f8] to-[#74a8ff] text-white text-xs font-extrabold tracking-wide shadow-[0_3px_10px_rgba(74,132,240,0.35)] border border-white/50">
                       <span>🚩</span>
-                      {questId === '9' ? 'Final Quest' : `Quest 0${questId}`}
+                      {questId === "9" ? "Final Quest" : `Quest 0${questId}`}
                     </span>
 
                     <button
@@ -1143,8 +1137,8 @@ ${quest.description}`;
                       disabled={isGeneratingRepo || !!repoInfo}
                       className={`w-full py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition shadow-sm ${
                         repoInfo
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
-                          : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white'
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default"
+                          : "bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white"
                       }`}
                     >
                       {isGeneratingRepo ? (
@@ -1157,7 +1151,7 @@ ${quest.description}`;
                     </button>
 
                     <a
-                      href={repoInfo?.url || '#'}
+                      href={repoInfo?.url || "#"}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => {
@@ -1165,8 +1159,8 @@ ${quest.description}`;
                       }}
                       className={`w-full py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border transition ${
                         repoInfo
-                          ? 'bg-white hover:bg-blue-50 text-blue-700 border-blue-300 shadow-sm'
-                          : 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
+                          ? "bg-white hover:bg-blue-50 text-blue-700 border-blue-300 shadow-sm"
+                          : "bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed"
                       }`}
                     >
                       <span>② GitHubでリポジトリを開く ↗</span>
@@ -1214,15 +1208,15 @@ ${quest.description}`;
                   )}
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      repoInfo ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'
+                      repoInfo ? "bg-emerald-400 animate-pulse" : "bg-slate-400"
                     }`}
                   />
                   <span
                     className={`font-bold text-[10px] ${
-                      repoInfo ? 'text-emerald-400' : 'text-slate-400'
+                      repoInfo ? "text-emerald-400" : "text-slate-400"
                     }`}
                   >
-                    {repoInfo ? '同期中' : '編集可能'}
+                    {repoInfo ? "同期中" : "編集可能"}
                   </span>
                 </div>
               </div>
@@ -1234,7 +1228,7 @@ ${quest.description}`;
                     エクスプローラー
                   </p>
                   <div className="font-semibold text-slate-200 mb-1 truncate">
-                    ▾ {repoInfo?.repo ?? 'my-project'}
+                    ▾ {repoInfo?.repo ?? "my-project"}
                   </div>
                   <ul className="space-y-1 pl-1">
                     {Object.keys(files).map((fileName) => {
@@ -1246,18 +1240,18 @@ ${quest.description}`;
                             onClick={() => setActiveFile(fileName)}
                             className={`w-full text-left px-2 py-1 rounded flex items-center gap-1.5 transition ${
                               isSelected
-                                ? 'bg-[#37373d] text-white font-semibold'
-                                : 'text-slate-400 hover:bg-[#2a2d2e] hover:text-slate-200'
+                                ? "bg-[#37373d] text-white font-semibold"
+                                : "text-slate-400 hover:bg-[#2a2d2e] hover:text-slate-200"
                             }`}
                           >
                             <span
                               className={
-                                fileName.endsWith('.md')
-                                  ? 'text-sky-400 font-bold'
-                                  : 'text-orange-400 font-bold'
+                                fileName.endsWith(".md")
+                                  ? "text-sky-400 font-bold"
+                                  : "text-orange-400 font-bold"
                               }
                             >
-                              {fileName.endsWith('.md') ? '#' : '<>'}
+                              {fileName.endsWith(".md") ? "#" : "<>"}
                             </span>
                             <span className="truncate">{fileName}</span>
                           </button>
@@ -1271,10 +1265,12 @@ ${quest.description}`;
                 <div className="col-span-9 xl:col-span-9 bg-[#1e1e1e] flex flex-col overflow-hidden">
                   <div className="bg-[#252526] flex items-center justify-between border-b border-[#333333] shrink-0">
                     <div className="bg-[#1e1e1e] text-slate-200 px-3 py-1 text-[11px] flex items-center gap-1.5 border-t-2 border-blue-400">
-                      <span className="text-orange-400 font-bold">&lt;&gt;</span>
+                      <span className="text-orange-400 font-bold">
+                        &lt;&gt;
+                      </span>
                       <span>{activeFile}</span>
                       <span className="text-slate-400 ml-1">
-                        {isDirty ? '●' : '×'}
+                        {isDirty ? "●" : "×"}
                       </span>
                     </div>
                     <span className="text-[10px] text-slate-400 pr-3">
@@ -1291,14 +1287,14 @@ ${quest.description}`;
                       {Array.from({ length: Math.max(lineCount, 12) }).map(
                         (_, i) => (
                           <div key={i}>{i + 1}</div>
-                        )
+                        ),
                       )}
                     </div>
                     <textarea
                       value={currentCode}
                       onChange={(e) => handleCodeChange(e.target.value)}
                       onKeyDown={(e) => {
-                        if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+                        if ((e.ctrlKey || e.metaKey) && e.key === "s") {
                           e.preventDefault();
                           handleSaveFile();
                         }
@@ -1332,20 +1328,20 @@ ${quest.description}`;
                 <div className="flex-1 overflow-y-auto mt-1.5 space-y-1 text-[11px]">
                   {logs.map((log, index) => (
                     <div key={index} className="flex items-start gap-2">
-                      {log.type !== 'command' && (
+                      {log.type !== "command" && (
                         <span className="text-slate-500 shrink-0">
                           [{log.timestamp}]
                         </span>
                       )}
                       <span
                         className={
-                          log.type === 'success'
-                            ? 'text-emerald-400'
-                            : log.type === 'error'
-                            ? 'text-rose-400'
-                            : log.type === 'command'
-                            ? 'text-amber-300 font-semibold'
-                            : 'text-slate-300'
+                          log.type === "success"
+                            ? "text-emerald-400"
+                            : log.type === "error"
+                              ? "text-rose-400"
+                              : log.type === "command"
+                                ? "text-amber-300 font-semibold"
+                                : "text-slate-300"
                         }
                       >
                         {log.message}
@@ -1359,7 +1355,7 @@ ${quest.description}`;
                     className="flex items-center gap-1.5 text-slate-200 pt-0.5"
                   >
                     <span className="text-emerald-400 shrink-0">
-                      PS C:\GitBuddy\{repoInfo?.repo ?? 'my-project'}&gt;
+                      PS C:\GitBuddy\{repoInfo?.repo ?? "my-project"}&gt;
                     </span>
                     <input
                       ref={terminalInputRef}
@@ -1380,16 +1376,16 @@ ${quest.description}`;
                   <span>⑂ {currentBranch}*</span>
                   <span>
                     {hasPullRequest
-                      ? 'PR #1 Open'
+                      ? "PR #1 Open"
                       : hasPushed
-                      ? '✓ Pushed'
-                      : '⊗ 0 ⚠ 0'}
+                        ? "✓ Pushed"
+                        : "⊗ 0 ⚠ 0"}
                   </span>
                 </div>
                 <div className="flex items-center gap-3">
                   <span>スペース: 2</span>
                   <span>UTF-8</span>
-                  <span>{activeFile.split('.').pop()?.toUpperCase()}</span>
+                  <span>{activeFile.split(".").pop()?.toUpperCase()}</span>
                 </div>
               </div>
             </section>
@@ -1422,8 +1418,8 @@ ${quest.description}`;
                       key={mission.id}
                       className={`p-2.5 rounded-xl border flex items-center gap-2.5 transition ${
                         mission.completed
-                          ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
-                          : 'bg-[#f8fbff] border-blue-100/80 text-[#1e3a8a]'
+                          ? "bg-emerald-50/80 border-emerald-200 text-emerald-900"
+                          : "bg-[#f8fbff] border-blue-100/80 text-[#1e3a8a]"
                       }`}
                     >
                       {mission.completed ? (

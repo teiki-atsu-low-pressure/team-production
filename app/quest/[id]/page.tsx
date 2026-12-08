@@ -379,23 +379,23 @@ const Icons = {
 export default function QuestListPage() {
   const getCompletedSnapshot = useCallback(
     () => getStorageSnapshot(COMPLETED_QUESTS_STORAGE_KEY),
-    []
+    [],
   );
   const getStartedSnapshot = useCallback(
     () => getStorageSnapshot(STARTED_QUESTS_STORAGE_KEY),
-    []
+    [],
   );
 
   const completedIds = useSyncExternalStore(
     subscribeStorage,
     getCompletedSnapshot,
-    getServerSnapshot
+    getServerSnapshot,
   );
 
   const startedIds = useSyncExternalStore(
     subscribeStorage,
     getStartedSnapshot,
-    getServerSnapshot
+    getServerSnapshot,
   );
 
   // クリック時に「開始済み」として即時記録するヘルパー
@@ -404,7 +404,7 @@ export default function QuestListPage() {
       const nextStarted = Array.from(new Set([...startedIds, questId]));
       window.localStorage.setItem(
         STARTED_QUESTS_STORAGE_KEY,
-        JSON.stringify(nextStarted)
+        JSON.stringify(nextStarted),
       );
       window.dispatchEvent(new Event(STORAGE_SYNC_EVENT));
     } catch {
@@ -501,8 +501,8 @@ export default function QuestListPage() {
                             quest.isFinal
                               ? "bg-gradient-to-br from-amber-400 to-amber-500"
                               : isCompleted || isHighlighted
-                              ? "bg-gradient-to-br from-[#6da2fb] to-[#98bdfd]"
-                              : "bg-gradient-to-br from-[#b8ccf0] to-[#d3e0f7]"
+                                ? "bg-gradient-to-br from-[#6da2fb] to-[#98bdfd]"
+                                : "bg-gradient-to-br from-[#b8ccf0] to-[#d3e0f7]"
                           }`}
                           style={{
                             clipPath: "polygon(0 0, 100% 0, 0 100%)",
@@ -539,8 +539,8 @@ export default function QuestListPage() {
                               quest.isFinal
                                 ? "text-amber-500"
                                 : isCompleted || isHighlighted
-                                ? "text-[#6398f7]"
-                                : "text-[#8fa8d6]"
+                                  ? "text-[#6398f7]"
+                                  : "text-[#8fa8d6]"
                             }`}
                           >
                             <Icons.QuestArt
@@ -571,8 +571,8 @@ export default function QuestListPage() {
                                 isCompleted
                                   ? "w-full bg-gradient-to-r from-[#5c96fa] to-[#7aaafa]"
                                   : isInProgress
-                                  ? "w-1/2 bg-gradient-to-r from-[#5c96fa] to-[#7aaafa]"
-                                  : "w-0"
+                                    ? "w-1/2 bg-gradient-to-r from-[#5c96fa] to-[#7aaafa]"
+                                    : "w-0"
                               }`}
                             />
                           </div>

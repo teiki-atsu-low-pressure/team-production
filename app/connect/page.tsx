@@ -1,23 +1,24 @@
-"use client";
-
-import { SignIn } from "@clerk/nextjs";
-/*import { Suspense } from "react";
-
-export default function LoginPage() {
-    return (
-    <main style={{ padding: "2rem" }}>
-        <h1>ログイン画面</h1>
-        <Suspense fallback={<p>ログインフォームを読み込み中…</p>}>
-        <SignIn />
-        </Suspense>
-    </main>
-    );
-}*/
-
+import { auth } from "@clerk/nextjs/server";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 
 export default function ConnectPage() {
+  return (
+    <Suspense fallback={<p>ログイン状態を確認中…</p>}>
+      <AuthenticatedConnectPage />
+    </Suspense>
+  );
+}
+
+async function AuthenticatedConnectPage() {
+  const { userId } = await auth();
+
+  if (!userId) {
+    redirect("/login");
+  }
+
   return (
     <div
       className="relative flex min-h-screen w-full flex-col overflow-hidden bg-cover bg-center bg-no-repeat font-sans text-slate-800"

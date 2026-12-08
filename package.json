@@ -14,13 +14,16 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:check": "node --env-file-if-exists=.env.local scripts/check-db.mjs",
+    "user:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-user.ts",
     "quest:check": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-quest.ts",
     "github:installation:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-installation.mjs",
     "github:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github.ts",
     "github:encryption:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-encryption.ts",
     "github:oauth:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-oauth.ts",
     "github:token:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-user-token.ts",
-    "repo:create": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/create-practice-repo.ts"
+    "repo:create": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/create-practice-repo.ts",
+    "github:user-installation:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-user-installation.ts",
+    "github:connection:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-connection.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.10",

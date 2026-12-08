@@ -89,6 +89,7 @@ npm run dev
 | `npm run github:installation:check` | Installation ID の保存・取得処理を確認する |
 | `npm run github:callback:check` | GitHub OAuth コールバック処理の正常系・異常系をモックテストで確認する |
 | `npm run github:token:refresh:check` | 期限切れのユーザーアクセストークンを更新する処理を確認する（テスト用ユーザーを作り、最後に消す） |
+| `npm run github:relink:check` | GitHub の再連携情報の更新と既存データの保持を確認する（テスト用データを作り、最後に削除する） |
 | `npm run repo:create -- <owner>/<テンプレート>` | テンプレートから練習用リポジトリを作る（下を参照） |
 
 ### CI（自動チェック）
@@ -133,20 +134,83 @@ GitHub OAuth コールバックの処理は [`lib/github-callback.ts`](lib/githu
 
 - ログイン状態と認証情報の確認
 - state とユーザー ID の一致確認
-- GitHub の重複連携の拒否
+- 新規連携と再連携の分岐
+- 同じ GitHub アカウントでの再連携
+- 異なる GitHub アカウントでの再連携の拒否
 - トークンと GitHub ユーザー情報の取得
 - Installation ID の取得
-- GitHub 連携情報の一括保存処理の呼び出し
+- GitHub 連携情報の一括保存・一括更新処理の呼び出し
 - エラー発生時のレスポンスと後続処理の制御
 - マイページへのリダイレクト
 - 認証用 Cookie の削除
 
-16 項目のテスト結果が `OK` と表示されれば完了。
+21 項目のテスト結果が `OK` と表示されれば完了。
 
 - 外部関数をモックに置き換えて確認するため、実際の Clerk・GitHub・Supabase には接続しない
 - `.env.local` の設定や開発サーバーの起動は不要
 - 実際の GitHub OAuth 連携の動作確認は別途行う
 
+### GitHub 再連携の動作確認
+
+GitHub の再連携処理は [`lib/github-callback.ts`](lib/github-callback.ts) と [`lib/github-connection.ts`](lib/github-connection.ts) にある。
+
+再連携時は、連携済みの GitHub ユーザー ID と一致する場合のみ、Installation ID とトークンを更新する。
+
+- 同じ GitHub アカウントでの再連携を許可する
+- 異なる GitHub アカウントでの再連携は拒否する
+- Installation ID とトークンを同じトランザクションで更新する
+- トークンは暗号化して保存する
+- 既存のクエスト進捗は保持する
+- トークンの自動更新中に再連携が行われても、新しく保存されたトークンを古い更新結果で上書きしない
+
+#### 確認方法
+
+`.env.local` に以下の環境変数を設定する。
+
+- `SUPABASE_URL`
+- `SUPABASE_SECRET_KEY`
+- `GITHUB_TOKEN_ENCRYPTION_KEY`
+
+Supabase に [`0005_relink_github_connection.sql`](supabase/migrations/0005_relink_github_connection.sql) までのマイグレーションが適用されていることを確認する。
+
+再連携情報の一括更新を確認する。
+
+    npm run github:relink:check
+
+以下の処理を確認する。
+
+- 新規連携情報の保存
+- 期限切れトークンの検出
+- 同じ GitHub アカウントでの再連携
+- Installation ID の更新
+- アクセストークンの更新
+- リフレッシュトークンの更新
+- トークンの有効期限の更新
+- 再連携後のトークンの暗号化
+- 異なる GitHub アカウントでの再連携の拒否
+- 未連携ユーザーの再連携の拒否
+- 更新拒否後の既存データの保持
+- 再連携後のクエスト進捗の保持
+- 再連携後のアクセストークンの取得
+- テストデータの削除
+
+14 項目のテスト結果が `OK` と表示され、`すべてのテストに成功しました` と表示されれば完了。
+
+- 実際の Supabase に接続するため、共有 DB で実行する場合は事前にチーム内で確認する
+- テスト用のユーザー・クエスト・クエスト進捗を作成し、確認終了後に削除する
+- ダミートークンを使用するため、実際の GitHub OAuth 認証や GitHub API へのアクセスは行わない
+- 開発サーバーの起動は不要
+- 実際の GitHub 再連携の動作確認はフロントエンドの実装後に行う
+
+#### トークン自動更新との競合確認
+
+    npm run github:token:refresh:check
+
+トークンの自動更新に加えて、以下の競合時の動作を確認する。
+
+- 自動更新中に保存された新しいトークンを上書きしない
+- 自動更新中に連携情報が削除された場合は `not_linked` を返す
+- 自動更新中に別の期限切れトークンへ変更された場合は `relink_required` を返す
 
 ### クエストの達成判定を手元で試す
 

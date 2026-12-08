@@ -86,6 +86,11 @@ npm run dev
 | `npm run user:check` | ログインしたユーザーを `users` に登録する処理（`ensureUser`）を確かめる。テスト用ユーザーを作り、最後に削除する |
 | `npm run quest:check -- <owner>/<repo> <クエストID>` | リポジトリがクエストを達成しているかを判定する（下を参照） |
 | `npm run github:check` | GitHub App の認証とアクセス可能なリポジトリを確認する |
+| `npm run github:encryption:check` | トークンの暗号化・復号の処理を確認する |
+| `npm run github:oauth:check` | GitHub の認証 URL の生成と、トークンの取得・更新の処理を確認する（GitHub への通信は偽の返事に差し替える） |
+| `npm run github:token:check` | ユーザーアクセストークンの保存・取得の処理を確認する（テスト用ユーザーを作り、最後に消す） |
+| `npm run github:connection:check` | GitHub 連携情報（Installation ID とトークン）をまとめて保存する処理を確認する（テスト用ユーザーを作り、最後に消す） |
+| `npm run github:user-installation:check` | ユーザー本人の Installation ID を探す処理を確認する（GitHub への通信は偽の返事に差し替える） |
 | `npm run github:installation:check` | Installation ID の保存・取得処理を確認する |
 | `npm run repo:create -- <owner>/<テンプレート>` | テンプレートから練習用リポジトリを作る（下を参照） |
 

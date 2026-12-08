@@ -686,20 +686,23 @@ ${quest.description}`;
 
     // 5. git commit
     if (cmd.startsWith("git commit")) {
-      if (!hasStaged && files[quest.targetFile] === quest.sampleCode) {
+      if (!hasStaged) {
         setLogs((prev) => [
           ...prev,
           {
             timestamp: now,
             message:
-              "コミットする変更がありません。先に上のエディタでコードを編集し、git add . を実行してください。",
+              "コミットする変更がありません。先に git add . を実行してください。",
             type: "error",
           },
         ]);
         return;
       }
+
       setHasStaged(false);
       setHasCommitted(true);
+      setHasPushed(false);
+
       if (["2", "3", "4", "5"].includes(questId)) {
         completeMissionStep(1);
       }
@@ -766,6 +769,18 @@ ${quest.description}`;
 
     // 7. gh pr create (Pull Request 作成)
     if (cmd.startsWith("gh pr create") || cmd === "pr") {
+      if (!hasPushed) {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message: "Pull Requestを作成する前に git push を実行してください。",
+            type: "error",
+          },
+        ]);
+        return;
+      }
+
       setHasPullRequest(true);
       if (["6", "7", "9"].includes(questId)) {
         completeMissionStep(1);

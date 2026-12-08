@@ -172,6 +172,75 @@ async function main(): Promise<void> {
     });
     console.log("OK: 先に別のリクエストが更新していたら、そのトークンを使う");
 
+    //自動更新中に別の処理がトークンを更新した場合
+    await setToken(makeToken("before-relink", -HOUR));
+
+    mockGitHubToken(async () => {
+      await updateGitHubUserToken(userId, makeToken("relinked", 8 * HOUR));
+      return refreshedResponse("old-refresh-result");
+    });
+
+    assert.deepEqual(await getValidGitHubUserToken(userId), {
+      status: "ok",
+      accessToken: "relinked-access-token",
+    });
+
+    assert.equal(tokenRequests.length, 1);
+
+    const relinked = await getGitHubUserToken(userId);
+
+    assert.ok(relinked);
+    assert.equal(relinked.accessToken, "relinked-access-token");
+    assert.equal(relinked.refreshToken, "relinked-refresh-token");
+
+    console.log("OK: 自動更新中に保存された新しいトークンを上書きしない");
+
+    //自動更新中に連携情報が削除された場合
+    await setToken(makeToken("before-delete", -HOUR));
+
+    mockGitHubToken(async () => {
+      const { error } = await supabase
+        .from("github_user_tokens")
+        .delete()
+        .eq("user_id", userId);
+
+      if (error) {
+        throw new Error("テスト用トークンの削除に失敗しました");
+      }
+      return refreshedResponse("delete-refresh-result");
+    });
+
+    assert.deepEqual(await getValidGitHubUserToken(userId), {
+      status: "not_linked",
+    });
+
+    assert.equal(await getGitHubUserToken(userId), null);
+    console.log("OK: 自動更新中に連携情報が削除された場合は not_linked が返る");
+
+    //自動更新中に別の期限切れトークンに変更された場合
+    await setToken(makeToken("before-expires-change", -HOUR));
+
+    mockGitHubToken(async () => {
+      await updateGitHubUserToken(
+        userId,
+        makeToken("changed-expired", -HOUR, -HOUR),
+      );
+      return refreshedResponse("expired-refresh-result");
+    });
+    assert.deepEqual(await getValidGitHubUserToken(userId), {
+      status: "relink_required",
+    });
+
+    const changedExpired = await getGitHubUserToken(userId);
+
+    assert.ok(changedExpired);
+    assert.equal(changedExpired.accessToken, "changed-expired-access-token");
+    assert.equal(changedExpired.refreshToken, "changed-expired-refresh-token");
+
+    console.log(
+      "OK: 変更後の期限切れトークンを上書きせず relink_required が返る",
+    );
+
     // 通信の失敗 → 連携し直しにはせず、エラーにする
     await setToken(makeToken("network", -HOUR));
     mockGitHubToken(() => new Response(null, { status: 502 }));

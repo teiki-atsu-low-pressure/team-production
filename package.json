@@ -25,7 +25,8 @@
     "repo:create": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/create-practice-repo.ts",
     "github:user-installation:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-user-installation.ts",
     "github:connection:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-connection.ts",
-    "github:callback:check": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-callback.ts"
+    "github:callback:check": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-callback.ts",
+    "github:relink:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-relink.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.10",

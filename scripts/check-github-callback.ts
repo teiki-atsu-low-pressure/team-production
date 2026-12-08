@@ -52,7 +52,7 @@ function createDependencies(overrides: Partial<Dependencies> = {}) {
   //外部関数の呼び出し履歴
   const calls: string[] = [];
 
-  //テスト中に発生した引用の不一致を記録
+  //テスト中に発生した引数の不一致を記録
   const argumentErrors: unknown[] = [];
 
   function verify(check: () => void) {
@@ -68,7 +68,7 @@ function createDependencies(overrides: Partial<Dependencies> = {}) {
       userId: USER_ID,
     }),
     //未連携のユーザー再現
-    getGitHubUserToken: async (userId) => {
+    getLinkedGitHubUserId: async (userId) => {
       verify(() => assert.equal(userId, USER_ID));
       return null;
     },
@@ -119,6 +119,20 @@ function createDependencies(overrides: Partial<Dependencies> = {}) {
         assert.deepEqual(token, TOKEN);
       });
     },
+    //再連携情報の一括更新を再現
+    relinkGitHubConnection: async (
+      userId,
+      githubUserId,
+      installationId,
+      token,
+    ) => {
+      verify(() => {
+        assert.equal(userId, USER_ID);
+        assert.equal(githubUserId, GITHUB_USER_ID);
+        assert.equal(installationId, INSTALLATION_ID);
+        assert.deepEqual(token, TOKEN);
+      });
+    },
   };
   const functions = {
     ...defaults,
@@ -130,9 +144,9 @@ function createDependencies(overrides: Partial<Dependencies> = {}) {
       calls.push("auth");
       return functions.auth();
     },
-    getGitHubUserToken: async (...args) => {
-      calls.push("getGitHubUserToken");
-      return functions.getGitHubUserToken(...args);
+    getLinkedGitHubUserId: async (...args) => {
+      calls.push("getLinkedGitHubUserId");
+      return functions.getLinkedGitHubUserId(...args);
     },
 
     exchangeGitHubCode: async (...args) => {
@@ -150,6 +164,10 @@ function createDependencies(overrides: Partial<Dependencies> = {}) {
     saveGitHubConnection: async (...args) => {
       calls.push("saveGitHubConnection");
       return functions.saveGitHubConnection(...args);
+    },
+    relinkGitHubConnection: async (...args) => {
+      calls.push("relinkGitHubConnection");
+      return functions.relinkGitHubConnection(...args);
     },
   };
   return {
@@ -274,16 +292,16 @@ async function main(): Promise<void> {
     "ユーザー情報が一致しません",
     ["auth"],
   );
-  //7.すでに連携済み
+  //7.異なるGitHubアカウントへの再連携
   await testError(
-    "重複連携を拒否する",
+    "異なるGitHubアカウントへの再連携を拒否する",
     createRequest(),
     {
-      getGitHubUserToken: async () => TOKEN,
+      getLinkedGitHubUserId: async () => GITHUB_USER_ID + 1,
     },
     409,
-    "すでにGitHubと連携しています",
-    ["auth", "getGitHubUserToken"],
+    "連携済みのGitHubアカウントと一致しません",
+    ["auth", "getLinkedGitHubUserId", "exchangeGitHubCode", "fetch"],
   );
   //8.トークン取得失敗
   await testError(
@@ -296,7 +314,7 @@ async function main(): Promise<void> {
     },
     500,
     "GitHub連携に失敗しました",
-    ["auth", "getGitHubUserToken", "exchangeGitHubCode"],
+    ["auth", "getLinkedGitHubUserId", "exchangeGitHubCode"],
   );
   //9.GitHubユーザ情報の取得失敗
   await testError(
@@ -310,7 +328,7 @@ async function main(): Promise<void> {
     },
     502,
     "GitHubユーザー情報の取得に失敗しました",
-    ["auth", "getGitHubUserToken", "exchangeGitHubCode", "fetch"],
+    ["auth", "getLinkedGitHubUserId", "exchangeGitHubCode", "fetch"],
   );
   //10.不正なGitHubユーザーID
   await testError(
@@ -324,7 +342,7 @@ async function main(): Promise<void> {
     },
     502,
     "GitHubユーザーIDが正しくありません",
-    ["auth", "getGitHubUserToken", "exchangeGitHubCode", "fetch"],
+    ["auth", "getLinkedGitHubUserId", "exchangeGitHubCode", "fetch"],
   );
   //11.GitHubユーザー情報がnull
   await testError(
@@ -335,7 +353,7 @@ async function main(): Promise<void> {
     },
     502,
     "GitHubユーザーIDが正しくありません",
-    ["auth", "getGitHubUserToken", "exchangeGitHubCode", "fetch"],
+    ["auth", "getLinkedGitHubUserId", "exchangeGitHubCode", "fetch"],
   );
   //12.Installation IDが見つからない
   await testError(
@@ -348,7 +366,7 @@ async function main(): Promise<void> {
     "利用可能なGitHub Appのインストールが見つかりません",
     [
       "auth",
-      "getGitHubUserToken",
+      "getLinkedGitHubUserId",
       "exchangeGitHubCode",
       "fetch",
       "findUserInstallationId",
@@ -367,7 +385,7 @@ async function main(): Promise<void> {
     "GitHub連携に失敗しました",
     [
       "auth",
-      "getGitHubUserToken",
+      "getLinkedGitHubUserId",
       "exchangeGitHubCode",
       "fetch",
       "findUserInstallationId",
@@ -386,7 +404,7 @@ async function main(): Promise<void> {
     "GitHub連携に失敗しました",
     [
       "auth",
-      "getGitHubUserToken",
+      "getLinkedGitHubUserId",
       "exchangeGitHubCode",
       "fetch",
       "findUserInstallationId",
@@ -405,7 +423,7 @@ async function main(): Promise<void> {
   //外部関数が正しい順序で呼び出されたか確認
   assert.deepEqual(calls, [
     "auth",
-    "getGitHubUserToken",
+    "getLinkedGitHubUserId",
     "exchangeGitHubCode",
     "fetch",
     "findUserInstallationId",
@@ -418,6 +436,89 @@ async function main(): Promise<void> {
   //16.認証用Cookieの削除
   checkCookies(response);
   console.log("OK: 認証用Cookieが削除される");
+  //17.同じGitHubアカウントで再連携
+  const relink = createDependencies({
+    getLinkedGitHubUserId: async () => GITHUB_USER_ID,
+  });
+  const relinkResponse = await handleGitHubCallback(
+    createRequest(),
+    relink.dependencies,
+  );
+  assert.equal(relinkResponse.status, 307);
+  assert.equal(
+    relinkResponse.headers.get("location"),
+    "http://localhost:3000/mypage?github=connected",
+  );
+  assert.deepEqual(relink.calls, [
+    "auth",
+    "getLinkedGitHubUserId",
+    "exchangeGitHubCode",
+    "fetch",
+    "findUserInstallationId",
+    "relinkGitHubConnection",
+  ]);
+
+  assert.deepEqual(relink.argumentErrors, []);
+  console.log("OK: 同じGitHubアカウントで再連携できる");
+
+  //18.再連携成功時のCookie削除
+  checkCookies(relinkResponse);
+  console.log("OK: 再連携成功時も認証用Cookieが削除される");
+
+  //19.再連携時にInstallation IDが見つからない
+  await testError(
+    "再連携時にInstallation IDが存在しない場合は更新しない",
+    createRequest(),
+    {
+      getLinkedGitHubUserId: async () => GITHUB_USER_ID,
+      findUserInstallationId: async () => null,
+    },
+    403,
+    "利用可能なGitHub Appのインストールが見つかりません",
+    [
+      "auth",
+      "getLinkedGitHubUserId",
+      "exchangeGitHubCode",
+      "fetch",
+      "findUserInstallationId",
+    ],
+  );
+  //20.再連携情報の一括更新失敗
+  await testError(
+    "再連携情報の更新失敗時は画面遷移しない",
+    createRequest(),
+    {
+      getLinkedGitHubUserId: async () => GITHUB_USER_ID,
+      relinkGitHubConnection: async () => {
+        throw new Error("一括更新失敗");
+      },
+    },
+    500,
+    "GitHub連携に失敗しました",
+    [
+      "auth",
+      "getLinkedGitHubUserId",
+      "exchangeGitHubCode",
+      "fetch",
+      "findUserInstallationId",
+      "relinkGitHubConnection",
+    ],
+  );
+
+  //21.連携済みGitHubユーザーIDの取得失敗
+  await testError(
+    "連携済みGitHubユーザーIDの取得失敗を検出する",
+    createRequest(),
+    {
+      getLinkedGitHubUserId: async () => {
+        throw new Error("GitHubユーザーID取得失敗");
+      },
+    },
+    500,
+    "GitHub連携に失敗しました",
+    ["auth", "getLinkedGitHubUserId"],
+  );
+
   console.log("すべてOK。GitHubコールバックの動作確認に成功しました");
 }
 main().catch((error) => {

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
 import { Layout } from '../../../../components/Layout';
 import type { QuestCheckResult } from '@/lib/quest-check';
 
@@ -41,6 +42,28 @@ interface QuestSyncLog {
   type: 'info' | 'success' | 'error' | 'command';
 }
 
+interface QuestProgress {
+  repoInfo: {
+    owner: string;
+    repo: string;
+    url: string;
+  } | null;
+  activeFile: string;
+  files: Record<string, string>;
+  isDirty: boolean;
+  currentBranch: string;
+  hasStaged: boolean;
+  hasCommitted: boolean;
+  hasPushed: boolean;
+  hasPullRequest: boolean;
+  missions: MissionStep[];
+  dialogue: string;
+  logs: QuestSyncLog[];
+}
+
+const getQuestStorageKey = (questId: string) =>
+  `gitbuddy_quest_progress_${questId}`;
+
 interface QuestMasterItem {
   title: string;
   description: string;
@@ -52,6 +75,22 @@ interface QuestMasterItem {
   sampleCode: string;
   initialMissions: string[];
 }
+
+const loadQuestProgress = (
+  questId: string
+): Partial<QuestProgress> | null => {
+  try {
+    const saved = window.localStorage.getItem(
+      getQuestStorageKey(questId)
+    );
+
+    if (!saved) return null;
+
+    return JSON.parse(saved) as Partial<QuestProgress>;
+  } catch {
+    return null;
+  }
+};
 
 const QUEST_MASTER: Record<string, QuestMasterItem> = {
   '1': {
@@ -250,6 +289,11 @@ function QuestPlayContent() {
   const character =
     CHARACTER_CONFIG[quest.characterName] ?? CHARACTER_CONFIG['カイ'];
 
+  // クエスト進捗の読み込み完了フラグ
+  const [isProgressLoaded, setIsProgressLoaded] = useState(false);
+
+  // 現在の進捗を読み込み済みのクエストID
+  const [loadedQuestId, setLoadedQuestId] = useState<string | null>(null);
   // 左ペイン（ミッション）の開閉状態
   const [isMissionCollapsed, setIsMissionCollapsed] = useState(false);
 
@@ -263,9 +307,22 @@ function QuestPlayContent() {
 
   // ★ VS Code風エディタで編集可能なファイル管理ステート
   const [activeFile, setActiveFile] = useState<string>(quest.targetFile);
-  const [files, setFiles] = useState<Record<string, string>>({
-    [quest.targetFile]: quest.sampleCode,
-    'README.md': `# GitBuddy Quest 0${questId}\n\n${quest.title}\n${quest.description}`,
+  const [files, setFiles] = useState<Record<string, string>>(() => {
+  const readmeContent = `# GitBuddy Quest 0${questId}
+
+  ${quest.title}
+  ${quest.description}`;
+
+    if (quest.targetFile === 'README.md') {
+      return {
+        'README.md': quest.sampleCode,
+      };
+    }
+
+    return {
+      [quest.targetFile]: quest.sampleCode,
+      'README.md': readmeContent,
+    };
   });
   const [isDirty, setIsDirty] = useState(false);
 
@@ -295,6 +352,152 @@ function QuestPlayContent() {
       message: `Quest 0${questId} の実践画面を起動しました（エディタ編集・ターミナル入力が可能です）`,
       type: 'info',
     },
+  ]);
+
+  // 保存されているクエスト進捗を復元
+useEffect(() => {
+  // クエストごとの初期状態にリセット
+  setRepoInfo(null);
+  setActiveFile(quest.targetFile);
+
+  const readmeContent = `# GitBuddy Quest 0${questId}
+
+${quest.title}
+${quest.description}`;
+
+  setFiles(
+    quest.targetFile === 'README.md'
+      ? { 'README.md': quest.sampleCode }
+      : {
+          [quest.targetFile]: quest.sampleCode,
+          'README.md': readmeContent,
+        }
+  );
+
+  setIsDirty(false);
+  setCurrentBranch('main');
+  setHasStaged(false);
+  setHasCommitted(false);
+  setHasPushed(false);
+  setHasPullRequest(false);
+
+  setMissions(
+    quest.initialMissions.map((label, idx) => ({
+      id: `m-${idx}`,
+      label,
+      completed: false,
+    }))
+  );
+
+  setDialogue(quest.initialDialogue);
+
+  setLogs([
+    {
+      timestamp: '09:30:00',
+      message: `Quest 0${questId} の実践画面を起動しました（エディタ編集・ターミナル入力が可能です）`,
+      type: 'info',
+    },
+  ]);
+
+  const savedProgress = loadQuestProgress(questId);
+
+  if (savedProgress) {
+      if (savedProgress.repoInfo !== undefined) {
+        setRepoInfo(savedProgress.repoInfo);
+      }
+      if (savedProgress.activeFile !== undefined) {
+        setActiveFile(savedProgress.activeFile);
+      }
+      if (savedProgress.files !== undefined) {
+        setFiles(savedProgress.files);
+      }
+      if (savedProgress.isDirty !== undefined) {
+        setIsDirty(savedProgress.isDirty);
+      }
+      if (savedProgress.currentBranch !== undefined) {
+        setCurrentBranch(savedProgress.currentBranch);
+      }
+      if (savedProgress.hasStaged !== undefined) {
+        setHasStaged(savedProgress.hasStaged);
+      }
+      if (savedProgress.hasCommitted !== undefined) {
+        setHasCommitted(savedProgress.hasCommitted);
+      }
+      if (savedProgress.hasPushed !== undefined) {
+        setHasPushed(savedProgress.hasPushed);
+      }
+      if (savedProgress.hasPullRequest !== undefined) {
+        setHasPullRequest(savedProgress.hasPullRequest);
+      }
+      if (savedProgress.missions !== undefined) {
+        setMissions(savedProgress.missions);
+      }
+      if (savedProgress.dialogue !== undefined) {
+        setDialogue(savedProgress.dialogue);
+      }
+      if (savedProgress.logs !== undefined) {
+        setLogs(savedProgress.logs);
+      }
+    }
+
+    setLoadedQuestId(questId);
+    // 復元処理が完了したことを通知
+    setIsProgressLoaded(true);
+  }, [
+    questId,
+    quest.description,
+    quest.initialDialogue,
+    quest.initialMissions,
+    quest.sampleCode,
+    quest.targetFile,
+    quest.title,
+  ]);
+
+  // クエストの進捗を自動保存
+  useEffect(() => {
+    // 保存データの読み込みが完了するまでは保存しない
+    if (!isProgressLoaded || loadedQuestId !== questId) return;
+
+    const progress: QuestProgress = {
+      repoInfo,
+      activeFile,
+      files,
+      isDirty,
+      currentBranch,
+      hasStaged,
+      hasCommitted,
+      hasPushed,
+      hasPullRequest,
+      missions,
+      dialogue,
+      logs,
+      
+    };
+
+    try {
+      window.localStorage.setItem(
+        getQuestStorageKey(questId),
+        JSON.stringify(progress)
+      );
+    } catch (error) {
+      console.error('クエスト進捗の保存に失敗しました:', error);
+    }
+  }, [
+    isProgressLoaded,
+    questId,
+    repoInfo,
+    activeFile,
+    files,
+    isDirty,
+    currentBranch,
+    hasStaged,
+    hasCommitted,
+    hasPushed,
+    hasPullRequest,
+    missions,
+    dialogue,
+    logs,
+    loadedQuestId,
   ]);
 
   // ログ追加時にターミナルを自動スクロール
@@ -522,7 +725,7 @@ function QuestPlayContent() {
 
     // 6. git push
     if (cmd.startsWith('git push')) {
-      if (!hasCommitted && !hasStaged) {
+      if (!hasCommitted || hasStaged) {
         setLogs((prev) => [
           ...prev,
           {
@@ -534,7 +737,6 @@ function QuestPlayContent() {
         ]);
         return;
       }
-      setHasCommitted(true);
       setHasPushed(true);
 
       if (['2', '3', '4', '5', '8'].includes(questId)) {
@@ -785,6 +987,24 @@ function QuestPlayContent() {
           ]);
         }
       }
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error
+          ? error.message
+          : 'クリア判定中に予期しないエラーが発生しました。';
+
+      setDialogue(
+        'クリア判定に失敗したみたいだ。通信環境を確認して、もう一度試してくれ！'
+      );
+
+      setLogs((prev) => [
+        ...prev,
+        {
+          timestamp: getCurrentTime(),
+          message: errorMessage,
+          type: 'error',
+        },
+      ]);
     } finally {
       setIsCheckingJudge(false);
     }
@@ -854,7 +1074,7 @@ function QuestPlayContent() {
             </Link>
             <span className="text-blue-400">&gt;</span>
             <Link
-              href="/quest"
+              href={`/quest/${questId}`}
               className="hover:underline hover:text-blue-700 transition"
             >
               {questId === '9' ? 'Final Quest' : `Quest 0${questId}`}
@@ -1246,9 +1466,11 @@ function QuestPlayContent() {
             {/* キャラクター吹き出し */}
             <div className="flex-1 w-full bg-white/95 backdrop-blur rounded-2xl px-4 py-2.5 shadow-[0_6px_22px_rgba(59,130,246,0.1)] border border-blue-100 flex items-center gap-3.5">
               <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-blue-100 to-indigo-100 border border-blue-200 shrink-0 overflow-hidden flex items-center justify-center shadow-inner">
-                <img
+                <Image
                   src={character.image}
                   alt={quest.characterName}
+                  width={56}
+                  height={56}
                   className={`w-full h-full object-cover ${character.avatarClass}`}
                 />
               </div>

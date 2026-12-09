@@ -247,8 +247,88 @@ async function main() {
     });
 
     console.log("OK: 再連携後のアクセストークン取得");
+    //14. Installation IDが未登録のユーザーを再現
+    const { error: resetInstallationError } = await supabase
+      .from("users")
+      .update({
+        github_installation_id: null,
+      })
+      .eq("id", testUserId);
+
+    if (resetInstallationError) {
+      throw new Error("Installation IDの初期化に失敗しました");
+    }
+
+    assert.equal(await getInstallationId(testUserId), null);
+    assert.deepEqual(await getGitHubUserToken(testUserId), relinkedToken);
+
+    console.log("OK: トークンのみ保存されたユーザーの再現");
+
+    //15. Installation ID未登録時の異なるアカウントの拒否
+    await assert.rejects(
+      relinkGitHubConnection(
+        testUserId,
+        githubUserId + 1,
+        installationId,
+        rejectedToken,
+      ),
+      /GitHub再連携情報の更新に失敗しました/,
+    );
+
+    assert.equal(await getInstallationId(testUserId), null);
+    assert.deepEqual(await getGitHubUserToken(testUserId), relinkedToken);
+
+    console.log("OK: Installation ID未登録時の異なるアカウントの拒否");
+
+    //16. Installation ID未登録時の同じアカウントでの再連携
+    const recoveredToken = makeToken("recovered", 8 * HOUR, 180 * 24 * HOUR);
+
+    await relinkGitHubConnection(
+      testUserId,
+      githubUserId,
+      installationId,
+      recoveredToken,
+    );
+
+    assert.equal(await getInstallationId(testUserId), installationId);
+
+    const recoveredSaved = await getGitHubUserToken(testUserId);
+
+    assert.ok(recoveredSaved);
+    assert.equal(recoveredSaved.githubUserId, githubUserId);
+    assert.equal(recoveredSaved.accessToken, recoveredToken.accessToken);
+    assert.equal(recoveredSaved.refreshToken, recoveredToken.refreshToken);
+
+    assert.equal(
+      Date.parse(recoveredSaved.expiresAt),
+      Date.parse(recoveredToken.expiresAt),
+    );
+
+    assert.equal(
+      Date.parse(recoveredSaved.refreshTokenExpiresAt),
+      Date.parse(recoveredToken.refreshTokenExpiresAt),
+    );
+
+    console.log("OK: Installation ID未登録時の同じアカウントでの再連携");
+
+    //17. Installation ID復旧後のクエスト進捗の保持
+    const { data: recoveredProgress, error: recoveredProgressError } =
+      await supabase
+        .from("user_quest_progress")
+        .select("*")
+        .eq("user_id", testUserId)
+        .eq("quest_id", testQuestId)
+        .single();
+
+    if (recoveredProgressError || !recoveredProgress) {
+      throw new Error("再連携後のクエスト進捗の取得に失敗しました");
+    }
+
+    assert.deepEqual(recoveredProgress, originalProgress);
+
+    console.log("OK: Installation ID復旧後のクエスト進捗の保持");
   } finally {
-    //14. テストデータの削除
+    //18. テストデータの削除
     const { error: deleteUserError } = await supabase
       .from("users")
       .delete()

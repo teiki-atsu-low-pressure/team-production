@@ -157,6 +157,7 @@ GitHub の再連携処理は [`lib/github-callback.ts`](lib/github-callback.ts) 
 再連携時は、連携済みの GitHub ユーザー ID と一致する場合のみ、Installation ID とトークンを更新する。
 
 - 同じ GitHub アカウントでの再連携を許可する
+- Installation ID が未登録でも、保存済みの GitHub ユーザー ID と一致する場合は再連携を許可する
 - 異なる GitHub アカウントでの再連携は拒否する
 - Installation ID とトークンを同じトランザクションで更新する
 - トークンは暗号化して保存する
@@ -171,7 +172,7 @@ GitHub の再連携処理は [`lib/github-callback.ts`](lib/github-callback.ts) 
 - `SUPABASE_SECRET_KEY`
 - `GITHUB_TOKEN_ENCRYPTION_KEY`
 
-Supabase に [`0005_relink_github_connection.sql`](supabase/migrations/0005_relink_github_connection.sql) までのマイグレーションが適用されていることを確認する。
+Supabase に [`0006_fix_github_relink.sql`](supabase/migrations/0006_fix_github_relink.sql) までのマイグレーションが適用されていることを確認する。
 
 再連携情報の一括更新を確認する。
 
@@ -192,10 +193,13 @@ Supabase に [`0005_relink_github_connection.sql`](supabase/migrations/0005_reli
 - 更新拒否後の既存データの保持
 - 再連携後のクエスト進捗の保持
 - 再連携後のアクセストークンの取得
+- トークンのみ保存されたユーザーの再現
+- Installation ID 未登録時の異なる GitHub アカウントでの再連携の拒否
+- Installation ID 未登録時の同じ GitHub アカウントでの再連携
+- Installation ID 復旧後のクエスト進捗の保持
 - テストデータの削除
 
-14 項目のテスト結果が `OK` と表示され、`すべてのテストに成功しました` と表示されれば完了。
-
+18 項目のテスト結果が `OK` と表示され、`すべてのテストに成功しました` と表示されれば完了。
 - 実際の Supabase に接続するため、共有 DB で実行する場合は事前にチーム内で確認する
 - テスト用のユーザー・クエスト・クエスト進捗を作成し、確認終了後に削除する
 - ダミートークンを使用するため、実際の GitHub OAuth 認証や GitHub API へのアクセスは行わない

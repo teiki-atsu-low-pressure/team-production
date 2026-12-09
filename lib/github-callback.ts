@@ -12,7 +12,7 @@ type GitHubUser = {
 type GitHubCallbackDependencies = {
   auth: () => Promise<{ userId: string | null }>;
 
-  getGitHubUserToken: (userId: string) => Promise<unknown>;
+  getLinkedGitHubUserId: (userId: string) => Promise<number | null>;
   exchangeGitHubCode: (
     code: string,
     codeVerifier: string,
@@ -22,6 +22,12 @@ type GitHubCallbackDependencies = {
     githubUserId: number,
   ) => Promise<number | null>;
   saveGitHubConnection: (
+    userId: string,
+    githubUserId: number,
+    installationId: number,
+    token: GitHubUserToken,
+  ) => Promise<void>;
+  relinkGitHubConnection: (
     userId: string,
     githubUserId: number,
     installationId: number,
@@ -85,12 +91,9 @@ export async function handleGitHubCallback(
     if (userId !== savedUserId) {
       return errorResponse("ユーザー情報が一致しません", 403);
     }
-    //すでに連携済みか確認
-    const existingToken = await dependencies.getGitHubUserToken(userId);
-
-    if (existingToken) {
-      return errorResponse("すでにGitHubと連携しています", 409);
-    }
+    //連携済みのGitHubユーザーIDを取得
+    const existingGitHubUserId =
+      await dependencies.getLinkedGitHubUserId(userId);
 
     //認可コードからトークンを取得
     const token = await dependencies.exchangeGitHubCode(code, codeVerifier);
@@ -119,6 +122,13 @@ export async function handleGitHubCallback(
     ) {
       return errorResponse("GitHubユーザーIDが正しくありません", 502);
     }
+    //異なるGitHubアカウントへの再連携を拒否
+    if (
+      existingGitHubUserId !== null &&
+      existingGitHubUserId !== githubUser.id
+    ) {
+      return errorResponse("連携済みのGitHubアカウントと一致しません", 409);
+    }
     //GitHubユーザー本人のInstallation IDを取得
     const installationId = await dependencies.findUserInstallationId(
       token.accessToken,
@@ -131,13 +141,25 @@ export async function handleGitHubCallback(
         403,
       );
     }
-    //Installation IDと暗号化したトークンを一括保存
-    await dependencies.saveGitHubConnection(
-      userId,
-      githubUser.id,
-      installationId,
-      token,
-    );
+    //新規連携と再連携の処理を分ける
+    if (existingGitHubUserId === null) {
+      //Installation ID と暗号化したトークンを一括保存
+      await dependencies.saveGitHubConnection(
+        userId,
+        githubUser.id,
+        installationId,
+        token,
+      );
+    } else {
+      //Installation IDと暗号化したトークンを一括更新
+      await dependencies.relinkGitHubConnection(
+        userId,
+        githubUser.id,
+        installationId,
+        token,
+      );
+    }
+
     //認証完了後にマイページへ移動
     const redirectUrl = new URL("/mypage", request.url);
     redirectUrl.searchParams.set("github", "connected");

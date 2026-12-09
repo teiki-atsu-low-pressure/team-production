@@ -1,11 +1,406 @@
-import { QuestAccess } from "@/app/quest/quest-access";
+"use client";
+
+import React, {
+  Suspense,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+} from "react";
+
+import { useRouter, useParams, useSearchParams } from "next/navigation";
+import { User, ChevronLeft, BookOpen } from "lucide-react";
+import {
+  getScenario,
+  CharacterId,
+  Expression,
+  DialogueLine,
+} from "@/lib/scenarios";
+
+const CHARACTER_META: Record<
+  CharacterId,
+  { name: string; heightClass: string }
+> = {
+  ren: { name: "レン", heightClass: "h-[88%] md:h-[92%]" },
+  kai: { name: "カイ", heightClass: "h-[88%] md:h-[92%]" },
+  aki: { name: "アキ", heightClass: "h-[82%] md:h-[86%]" },
+  mina: { name: "ミナ", heightClass: "h-[78%] md:h-[82%]" },
+};
+
+// 外側：Suspense で囲んでビルドエラーを防ぐ
 export default function StoryPage() {
   return (
-    <QuestAccess>
-      <main style={{ padding: "2rem" }}>
-        <h1>ストーリー画面</h1>
-        <p>ここにストーリーの会話を表示します</p>
+    <Suspense fallback={<div className="h-screen w-screen bg-slate-900" />}>
+      <StoryParamWrapper />
+    </Suspense>
+  );
+}
+
+function StoryParamWrapper() {
+  const params = useParams();
+  const searchParams = useSearchParams();
+
+  const storyId = Array.isArray(params?.id)
+    ? params.id[0]
+    : (params?.id ?? "1");
+  const isEpilogue = searchParams?.get("phase") === "epilogue";
+
+  return (
+    <StoryContent
+      key={`${storyId}-${isEpilogue ? "epilogue" : "intro"}`}
+      storyId={storyId}
+      isEpilogue={isEpilogue}
+    />
+  );
+}
+
+// 内側：ストーリー本体の画面
+function StoryContent({
+  storyId,
+  isEpilogue,
+}: {
+  storyId: string;
+  isEpilogue: boolean;
+}) {
+  const router = useRouter();
+
+  const scenario = getScenario(storyId);
+  const lines: DialogueLine[] = isEpilogue ? scenario.epilogue : scenario.lines;
+
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [isLogOpen, setIsLogOpen] = useState(false);
+
+  const currentLine = lines[currentIndex] ?? lines[0];
+  const isLastLine = currentIndex === lines.length - 1;
+  const isExplanation = Boolean(currentLine?.isExplanation);
+
+  const stageDisplay = useMemo(() => {
+    const pastLines = lines.slice(0, currentIndex + 1);
+
+    const latestExpressions: Record<CharacterId, Expression> = {
+      aki: "normal",
+      ren: "normal",
+      kai: "normal",
+      mina: "normal",
+    };
+    pastLines.forEach((line) => {
+      if (line.speakerId !== "all" && line.speakerId !== "none") {
+        latestExpressions[line.speakerId] = line.expression ?? "normal";
+      }
+    });
+
+    if (currentLine.speakerId === "all") {
+      const allIds: CharacterId[] = ["ren", "aki", "mina", "kai"];
+      return {
+        mode: "all" as const,
+        chars: allIds.map((id) => ({
+          id,
+          expression: latestExpressions[id],
+        })),
+      };
+    }
+
+    const uniqueSpeakers = Array.from(
+      new Set(
+        lines
+          .map((l) => l.speakerId)
+          .filter((id): id is CharacterId => id !== "all" && id !== "none"),
+      ),
+    );
+
+    if (uniqueSpeakers.length === 1) {
+      const onlyId = uniqueSpeakers[0];
+      return {
+        mode: "single" as const,
+        chars: [{ id: onlyId, expression: latestExpressions[onlyId] }],
+      };
+    }
+
+    const recentTwo: CharacterId[] = [];
+    for (let i = pastLines.length - 1; i >= 0; i--) {
+      const sp = pastLines[i].speakerId;
+      if (sp !== "all" && sp !== "none" && !recentTwo.includes(sp)) {
+        recentTwo.unshift(sp);
+        if (recentTwo.length === 2) break;
+      }
+    }
+    if (recentTwo.length < 2) {
+      for (const id of uniqueSpeakers) {
+        if (!recentTwo.includes(id)) {
+          recentTwo.push(id);
+          if (recentTwo.length === 2) break;
+        }
+      }
+    }
+
+    return {
+      mode: "duo" as const,
+      chars: recentTwo.map((id) => ({
+        id,
+        expression: latestExpressions[id],
+      })),
+    };
+  }, [lines, currentIndex, currentLine]);
+
+  const handleNext = useCallback(() => {
+    if (isLogOpen) return;
+    if (!isLastLine) {
+      setCurrentIndex((prev) => prev + 1);
+    } else {
+      router.push(`/quest/${storyId}`);
+    }
+  }, [isLogOpen, isLastLine, router, storyId]);
+
+  const handlePrev = useCallback(() => {
+    if (isLogOpen) return;
+    if (currentIndex > 0) {
+      setCurrentIndex((prev) => prev - 1);
+    } else {
+      router.push(`/quest/${storyId}`);
+    }
+  }, [isLogOpen, currentIndex, router, storyId]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " " || e.key === "ArrowRight") {
+        e.preventDefault();
+        handleNext();
+      } else if (e.key === "ArrowLeft" || e.key === "Backspace") {
+        e.preventDefault();
+        handlePrev();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleNext, handlePrev]);
+
+  return (
+    <div className="flex flex-col h-screen w-screen overflow-hidden select-none bg-slate-900 font-sans">
+      {/* ===== 1. 共通ヘッダー ===== */}
+      <header className="h-16 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-6 flex items-center justify-between z-30 shrink-0 shadow-sm">
+        <div className="flex items-center gap-3">
+          <img
+            src="/images/team_icon.png"
+            alt="GitBuddy Logo"
+            className="w-11 h-11 rounded-xl object-cover shadow-sm border border-slate-100"
+          />
+          <div>
+            <h1 className="text-xl font-extrabold text-slate-800 leading-tight tracking-tight">
+              GitBuddy
+            </h1>
+            <p className="text-[11px] text-slate-500 font-medium">
+              GitHubでつながる、みんなの学習冒険
+            </p>
+          </div>
+        </div>
+
+        <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400">
+          <User className="w-5 h-5" />
+        </div>
+      </header>
+
+      {/* ===== 2. ゲームメインステージ ===== */}
+      <main
+        onClick={handleNext}
+        className="relative flex-1 w-full h-full overflow-hidden cursor-pointer"
+      >
+        <img
+          src="/images/default.jpg"
+          alt="背景"
+          className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
+        />
+
+        {/* 上部コントロールバー */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="relative z-20 flex items-center justify-between px-6 pt-5"
+        >
+          <div className="bg-gradient-to-r from-blue-600/80 to-indigo-500/70 backdrop-blur-md text-white font-bold text-sm md:text-base px-6 py-2 rounded-full shadow-md border border-white/30">
+            {scenario.chapterTitle}
+            {isEpilogue ? "（クリア後）" : ""}（{currentIndex + 1} /{" "}
+            {lines.length}）
+          </div>
+
+          <button
+            onClick={handlePrev}
+            className="flex items-center gap-1 bg-blue-600/80 hover:bg-blue-600 backdrop-blur-md text-white text-sm font-bold px-4 py-2 rounded-full shadow-md border border-white/30 transition"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            もどる
+          </button>
+        </div>
+
+        {/* ===== 3. キャラクター立ち絵レイヤー ===== */}
+        <div className="absolute inset-0 flex items-end justify-center pointer-events-none z-10 px-4 md:px-16">
+          <div
+            className={`relative w-full max-w-6xl h-full flex items-end ${
+              stageDisplay.mode === "single"
+                ? "justify-center"
+                : stageDisplay.mode === "all"
+                  ? "justify-around"
+                  : "justify-between md:px-10"
+            }`}
+          >
+            {stageDisplay.chars.map((char) => {
+              const meta = CHARACTER_META[char.id];
+              const isSpeaking =
+                currentLine.speakerId === char.id ||
+                currentLine.speakerId === "all";
+
+              return (
+                <img
+                  key={char.id}
+                  src={`/images/${char.id}/${char.expression}.png`}
+                  alt={meta.name}
+                  className={`${
+                    stageDisplay.mode === "all"
+                      ? "h-[72%] md:h-[78%]"
+                      : meta.heightClass
+                  } w-auto object-contain object-bottom transition-all duration-300 ${
+                    isSpeaking
+                      ? "brightness-100 scale-[1.02] z-10"
+                      : "brightness-75 scale-100 z-0"
+                  }`}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        {/* ===== 4. SF風メッセージウィンドウ ===== */}
+        <div className="absolute bottom-5 inset-x-0 z-20 px-4 md:px-12 flex justify-center">
+          <div className="relative w-full max-w-5xl">
+            <div className="flex items-end justify-between px-4 -mb-[2px] relative z-10">
+              <div className="flex items-center gap-2">
+                <div
+                  className={`border-2 rounded-t-xl rounded-br-xl px-8 py-1.5 transition-colors duration-300 ${
+                    isExplanation
+                      ? "bg-amber-950/95 border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.7)]"
+                      : "bg-slate-900/90 border-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.6)]"
+                  }`}
+                >
+                  <span className="text-white font-bold text-base md:text-lg tracking-wider">
+                    {currentLine.speaker}
+                  </span>
+                </div>
+
+                {isExplanation && (
+                  <div className="flex items-center gap-1.5 bg-amber-500 text-slate-950 font-extrabold text-xs px-3.5 py-1 rounded-full shadow-md mb-1">
+                    <BookOpen className="w-3.5 h-3.5" />
+                    解説パート
+                  </div>
+                )}
+              </div>
+
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="flex items-center gap-2 mb-2"
+              >
+                <button
+                  onClick={() => setIsLogOpen(true)}
+                  className={`text-xs font-bold px-4 py-1 rounded-full border transition ${
+                    isExplanation
+                      ? "bg-amber-950/90 hover:bg-amber-900 text-amber-100 border-amber-400/70"
+                      : "bg-slate-900/80 hover:bg-slate-800 text-cyan-100 border-cyan-400/60"
+                  }`}
+                >
+                  ログ
+                </button>
+              </div>
+            </div>
+
+            <div
+              className={`relative backdrop-blur-md border-2 rounded-2xl px-8 py-6 min-h-[145px] md:min-h-[160px] flex flex-col justify-between transition-colors duration-300 ${
+                isExplanation
+                  ? "bg-gradient-to-b from-amber-950/90 to-slate-900/95 border-amber-400 shadow-[0_0_24px_rgba(251,191,36,0.5),inset_0_0_20px_rgba(251,191,36,0.2)]"
+                  : "bg-gradient-to-b from-slate-900/85 to-blue-950/90 border-cyan-400 shadow-[0_0_20px_rgba(34,211,238,0.45),inset_0_0_20px_rgba(34,211,238,0.2)]"
+              }`}
+            >
+              <p className="text-white text-lg md:text-xl font-bold leading-relaxed whitespace-pre-line tracking-wide drop-shadow">
+                {currentLine.text}
+              </p>
+
+              <div
+                className={`flex items-center justify-end gap-2 ${
+                  isExplanation ? "text-amber-300" : "text-cyan-300"
+                }`}
+              >
+                {isLastLine && !isEpilogue ? (
+                  <span className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-sm px-5 py-1.5 rounded-full shadow-lg transition">
+                    {scenario.questButtonLabel} ▶
+                  </span>
+                ) : (
+                  <div className="flex items-center gap-2 animate-pulse">
+                    <span className="text-xs opacity-80 mr-1">
+                      Enter / クリックで次へ
+                    </span>
+                    <span className="text-sm">▶</span>
+                    <span className="text-sm">▽</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ===== 5. 会話ログモーダル ===== */}
+        {isLogOpen && (
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsLogOpen(false);
+            }}
+            className="absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-6"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-slate-900 border-2 border-cyan-400 rounded-2xl max-w-2xl w-full max-h-[75vh] flex flex-col overflow-hidden shadow-2xl"
+            >
+              <div className="px-6 py-4 border-b border-cyan-400/30 flex justify-between items-center">
+                <h2 className="text-cyan-300 font-bold text-lg">会話ログ</h2>
+                <button
+                  onClick={() => setIsLogOpen(false)}
+                  className="text-slate-300 hover:text-white text-sm font-bold px-3 py-1 rounded bg-slate-800"
+                >
+                  閉じる
+                </button>
+              </div>
+              <div className="p-6 overflow-y-auto space-y-4">
+                {lines.slice(0, currentIndex + 1).map((line) => (
+                  <div
+                    key={line.id}
+                    className={`border-b pb-3 ${
+                      line.isExplanation
+                        ? "border-amber-500/30 bg-amber-950/20 p-3 rounded-lg"
+                        : "border-slate-800"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      <span
+                        className={`font-bold text-sm ${
+                          line.isExplanation
+                            ? "text-amber-400"
+                            : "text-cyan-400"
+                        }`}
+                      >
+                        {line.speaker}
+                      </span>
+                      {line.isExplanation && (
+                        <span className="text-[10px] bg-amber-500 text-slate-950 font-bold px-2 py-0.5 rounded">
+                          解説
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-white text-sm whitespace-pre-line">
+                      {line.text}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </main>
-    </QuestAccess>
+    </div>
   );
 }

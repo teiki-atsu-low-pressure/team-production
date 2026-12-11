@@ -275,8 +275,8 @@ export default function HomePage() {
     setExpression("smile");
   };
 
-    // お気に入りキャラクター変更処理
-    const handleSelectFavorite = (id: CharacterId) => {
+  // お気に入りキャラクター変更処理
+  const handleSelectFavorite = (id: CharacterId) => {
     // Reactのstateを更新
     setFavoriteId(id);
 

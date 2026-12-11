@@ -1,17 +1,10 @@
 "use client";
 
-import React, {
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { SignIn } from "@clerk/nextjs";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { openingSound } from "@/lib/utils/soundEffects";
 
-// ログイン完了後の遷移先（必要に応じてバックエンド／チームで決めたパスに変更）
-const AFTER_SIGN_IN_URL = "/";
+// バックエンドが用意したGitHubログイン開始用のエンドポイント（実際のパスに合わせて変更）
+const GITHUB_AUTH_URL = "/api/auth/github";
 
 export default function LoginPage() {
   const [showOpening, setShowOpening] = useState(true);
@@ -115,10 +108,8 @@ export default function LoginPage() {
     }, 500);
   };
 
-  const handleReplayOpening = () => {
-    setIsFadingOut(false);
-    setHasStarted(false);
-    setShowOpening(true);
+  const handleGitHubLogin = () => {
+    window.location.href = GITHUB_AUTH_URL;
   };
 
   return (
@@ -220,10 +211,9 @@ export default function LoginPage() {
           <button
             type="button"
             onClick={toggleMute}
-            className="skip-button"
-            style={{ right: "auto", left: "28px", top: "24px", bottom: "auto" }}
+            className="fixed top-5 left-5 z-20 cursor-pointer rounded-full border border-white/80 bg-white/75 px-3.5 py-1.5 text-xs font-semibold text-sky-700 shadow-sm backdrop-blur-sm transition hover:bg-white"
           >
-            {isMuted ? "🔇 BGM/SE OFF" : "🔊 BGM/SE ON"}
+            {isMuted ? "🔇 BGM OFF" : "🎵 BGM ON"}
           </button>
 
           {/* 右下：スキップボタン */}
@@ -235,7 +225,7 @@ export default function LoginPage() {
 
       {/* 2. オープニング終了後：4人のキャラクター（静止画）がいるログイン画面 */}
       <div
-        className={`relative flex min-h-screen w-full items-end justify-center px-4 pb-8 sm:pb-10 transition-all duration-1000 ${
+        className={`relative flex min-h-screen w-full items-end justify-center px-4 pb-16 sm:pb-24 transition-all duration-1000 ${
           showOpening
             ? "scale-105 opacity-0 pointer-events-none"
             : "scale-100 opacity-100"
@@ -280,51 +270,49 @@ export default function LoginPage() {
         {/* 下部のカードが読みやすくなるよう、足元だけほんのりグラデーション */}
         <div className="absolute inset-x-0 bottom-0 h-44 bg-linear-to-t from-sky-950/35 via-sky-900/10 to-transparent pointer-events-none" />
 
-        {/* ログインカード（中央下に配置・ガラスUI） */}
-        <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/80 bg-white/75 p-4 shadow-[0_8px_32px_rgba(2,132,199,0.25)] backdrop-blur-md sm:p-6">
-          <div className="mb-3 text-center">
-            <p className="text-[10px] font-bold tracking-widest text-sky-700 uppercase">
-              Let&apos;s start your developer journey!
-            </p>
-            <h1 className="text-2xl font-extrabold tracking-tight text-sky-950">
-              GitBuddy
-            </h1>
-            <p className="mt-0.5 text-xs font-medium text-slate-700">
-              一緒に学ぼう、GitHub。
-            </p>
-          </div>
+        {/* ログインカード（最初から表示・GitHubログインボタンのみ） */}
+        <div className="relative z-10 w-full max-w-xl rounded-3xl border border-white/85 bg-white/80 px-6 py-5 shadow-[0_12px_40px_rgba(2,132,199,0.3)] backdrop-blur-md sm:px-8 sm:py-6">
+          <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+            {/* 左側：タイトルとキャッチコピー */}
+            <div className="text-center sm:text-left">
+              <p className="text-[10px] font-bold tracking-widest text-sky-700 uppercase">
+                Let&apos;s start your developer journey!
+              </p>
+              <h1 className="text-2xl font-extrabold tracking-tight text-sky-950 sm:text-3xl">
+                GitBuddy
+              </h1>
+              <p className="mt-0.5 text-xs font-medium text-slate-700">
+                一緒に学ぼう、GitHub。
+              </p>
+            </div>
 
-          <div className="flex justify-center">
-            <Suspense
-              fallback={
-                <div className="py-6 text-xs font-medium text-slate-600">
-                  読み込み中...
-                </div>
-              }
+            {/* 右側：GitHubログインボタン */}
+            <button
+              type="button"
+              onClick={handleGitHubLogin}
+              className="flex w-full shrink-0 cursor-pointer items-center justify-center gap-2.5 rounded-full bg-[#24292f] px-6 py-3 text-sm font-bold text-white shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#1b1f23] hover:shadow-lg active:translate-y-0 sm:w-auto"
             >
-              <SignIn
-                routing="path"
-                path="/login"
-                fallbackRedirectUrl={AFTER_SIGN_IN_URL}
-              />
-            </Suspense>
+              <svg
+                className="h-5 w-5 shrink-0 fill-current"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  fillRule="evenodd"
+                  clipRule="evenodd"
+                  d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+                />
+              </svg>
+              GitHubでログイン
+            </button>
           </div>
         </div>
 
-        {/* 左上：オープニングをもう一度見るボタン */}
-        <button
-          type="button"
-          onClick={handleReplayOpening}
-          className="absolute top-5 left-5 z-10 rounded-full border border-white/80 bg-white/75 px-3.5 py-1.5 text-xs font-semibold text-sky-700 shadow-sm backdrop-blur-sm transition hover:bg-white"
-        >
-          ↻ OPをもう一度見る
-        </button>
-
-        {/* 右上：BGM ON/OFF ボタン */}
+        {/* 左上：BGM ON/OFF ボタン */}
         <button
           type="button"
           onClick={() => toggleMute()}
-          className="absolute top-5 right-5 z-10 rounded-full border border-white/80 bg-white/75 px-3.5 py-1.5 text-xs font-semibold text-sky-700 shadow-sm backdrop-blur-sm transition hover:bg-white"
+          className="absolute top-5 left-5 z-10 cursor-pointer rounded-full border border-white/80 bg-white/75 px-3.5 py-1.5 text-xs font-semibold text-sky-700 shadow-sm backdrop-blur-sm transition hover:bg-white"
         >
           {isMuted ? "🔇 BGM OFF" : "🎵 BGM ON"}
         </button>

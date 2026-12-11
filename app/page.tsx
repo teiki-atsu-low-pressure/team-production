@@ -29,7 +29,8 @@ const CHARACTERS: Record<CharacterId, CharacterData> = {
     id: "ren",
     name: "レン",
     role: "チーム開発担当",
-    description: "冷静で頼れるベテラン。BranchやPull Requestの流れを丁寧に整理してくれる。",
+    description:
+      "冷静で頼れるベテラン。BranchやPull Requestの流れを丁寧に整理してくれる。",
     accentColor: "#3B7BF6",
     images: {
       normal: "/images/characters/ren_normal.jpg",
@@ -48,7 +49,8 @@ const CHARACTERS: Record<CharacterId, CharacterData> = {
     id: "mina",
     name: "ミナ",
     role: "初心者仲間",
-    description: "明るく前向きなムードメーカー。同じ初心者目線で一緒に悩みながら進んでくれる。",
+    description:
+      "明るく前向きなムードメーカー。同じ初心者目線で一緒に悩みながら進んでくれる。",
     accentColor: "#EC4899",
     images: {
       normal: "/images/characters/mina_normal.jpg",
@@ -67,7 +69,8 @@ const CHARACTERS: Record<CharacterId, CharacterData> = {
     id: "aki",
     name: "アキ",
     role: "Gitの基本担当",
-    description: "優しくて面倒見がいい先輩。CommitやPushなど基礎操作を分かりやすく教えてくれる。",
+    description:
+      "優しくて面倒見がいい先輩。CommitやPushなど基礎操作を分かりやすく教えてくれる。",
     accentColor: "#2563EB",
     images: {
       normal: "/images/characters/aki_normal.jpg",
@@ -86,7 +89,8 @@ const CHARACTERS: Record<CharacterId, CharacterData> = {
     id: "kai",
     name: "カイ",
     role: "GitHub・実践開発担当",
-    description: "無愛想だが実力は確かな天才エンジニア。実践的なチーム開発のコツを導いてくれる。",
+    description:
+      "無愛想だが実力は確かな天才エンジニア。実践的なチーム開発のコツを導いてくれる。",
     accentColor: "#1E3A6E",
     images: {
       normal: "/images/characters/kai_normal.jpg",
@@ -130,7 +134,7 @@ export default function HomePage() {
   const favoriteId = useSyncExternalStore(
     subscribeFavorite,
     getFavoriteSnapshot,
-    getFavoriteServerSnapshot
+    getFavoriteServerSnapshot,
   );
 
   // 表情切り替え用ステート（normal / smile）
@@ -139,7 +143,8 @@ export default function HomePage() {
   const [customDialogue, setCustomDialogue] = useState<string | null>(null);
   const [clickIndex, setClickIndex] = useState<number>(0);
   // キャラクター一覧・お気に入り設定モーダル表示状態
-  const [isCharacterModalOpen, setIsCharacterModalOpen] = useState<boolean>(false);
+  const [isCharacterModalOpen, setIsCharacterModalOpen] =
+    useState<boolean>(false);
   // 画像未配置時のフォールバック用
   const [imgError, setImgError] = useState<boolean>(false);
 
@@ -179,7 +184,8 @@ export default function HomePage() {
       {/* キャラクターのゆっくり上下浮遊アニメーション定義 */}
       <style jsx global>{`
         @keyframes floatSlow {
-          0%, 100% {
+          0%,
+          100% {
             transform: translateY(0px) scale(1.01);
           }
           50% {
@@ -364,7 +370,9 @@ export default function HomePage() {
                             : "bg-blue-50 text-[#3B7BF6] hover:bg-[#3B7BF6] hover:text-white"
                         }`}
                       >
-                        {isSelected ? "★ ホームに設定中" : "お気に入りに設定する"}
+                        {isSelected
+                          ? "★ ホームに設定中"
+                          : "お気に入りに設定する"}
                       </button>
                     </div>
                   );

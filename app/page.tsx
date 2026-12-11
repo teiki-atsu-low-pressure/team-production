@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "@/components/Layout";
@@ -109,31 +109,6 @@ const CHARACTERS: Record<CharacterId, CharacterData> = {
 
 const STORAGE_KEY = "gitbuddy_favorite_character";
 const FAVORITE_EVENT = "gitbuddy:favorite-change";
-let volatileFavorite: CharacterId = "ren";
-
-// localStorage と同期するための外部ストア購読関数
-function subscribeFavorite(callback: () => void) {
-  window.addEventListener("storage", callback);
-  window.addEventListener(FAVORITE_EVENT, callback);
-  return () => {
-    window.removeEventListener("storage", callback);
-    window.removeEventListener(FAVORITE_EVENT, callback);
-  };
-}
-
-function getFavoriteSnapshot(): CharacterId {
-  try {
-    const saved = window.localStorage.getItem(STORAGE_KEY) as CharacterId | null;
-    return saved && CHARACTERS[saved] ? saved : volatileFavorite;
-  } catch {
-    // localStorage が利用できない環境ではメモリ上の値を使用する
-    return volatileFavorite;
-  }
-}
-
-function getFavoriteServerSnapshot(): CharacterId {
-  return "ren";
-}
 
 // キャラクター画像が読み込めない場合も、レイアウトが崩れないようにする
 function CharacterAvatar({
@@ -171,11 +146,32 @@ function CharacterAvatar({
 
 export default function HomePage() {
   // useEffect内でsetStateせず安全にlocalStorageからお気に入りキャラを取得
-  const favoriteId = useSyncExternalStore(
-    subscribeFavorite,
-    getFavoriteSnapshot,
-    getFavoriteServerSnapshot,
-  );
+  const [favoriteId, setFavoriteId] = useState<CharacterId>("ren");
+
+  // localStorageからお気に入りを読み込み、変更イベントを購読する
+  useEffect(() => {
+    const syncFavorite = () => {
+      try {
+        const saved = window.localStorage.getItem(STORAGE_KEY);
+
+        if (saved && saved in CHARACTERS) {
+          setFavoriteId(saved as CharacterId);
+        }
+      } catch {
+        // localStorageが使えない場合は現在の状態を維持する
+      }
+    };
+
+    syncFavorite();
+
+    window.addEventListener("storage", syncFavorite);
+    window.addEventListener(FAVORITE_EVENT, syncFavorite);
+
+    return () => {
+      window.removeEventListener("storage", syncFavorite);
+      window.removeEventListener(FAVORITE_EVENT, syncFavorite);
+    };
+  }, []);
 
   // 表情切り替え用ステート（normal / smile）
   const [expression, setExpression] = useState<"normal" | "smile">("normal");
@@ -260,10 +256,13 @@ export default function HomePage() {
       }
     };
 
+    const triggerButton = characterListButtonRef.current;
+
     window.addEventListener("keydown", handleKeyDown);
+
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-      characterListButtonRef.current?.focus();
+      triggerButton?.focus();
     };
   }, [isCharacterModalOpen]);
 
@@ -276,16 +275,21 @@ export default function HomePage() {
     setExpression("smile");
   };
 
-  // お気に入りキャラクター変更処理
-  const handleSelectFavorite = (id: CharacterId) => {
-    // localStorage が使えない場合も、このページを開いている間は選択を反映する
-    volatileFavorite = id;
+    // お気に入りキャラクター変更処理
+    const handleSelectFavorite = (id: CharacterId) => {
+    // Reactのstateを更新
+    setFavoriteId(id);
+
+    // localStorageへ保存
     try {
       window.localStorage.setItem(STORAGE_KEY, id);
     } catch {
-      // 永続保存はできないが、メモリ上の選択値で画面表示を継続する
+      // 保存できなくてもページ内では選択状態を維持する
     }
+
+    // 同じタブ内の変更を通知
     window.dispatchEvent(new Event(FAVORITE_EVENT));
+
     setCustomDialogue(null);
     setClickIndex(0);
     setExpression("normal");

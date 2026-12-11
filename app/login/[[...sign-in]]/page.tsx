@@ -1,15 +1,26 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { SignIn } from "@clerk/nextjs";
 import { openingSound } from "@/lib/utils/soundEffects";
+
+// ログイン完了後の遷移先（必要に応じてバックエンド／チームで決めたパスに変更）
+const AFTER_SIGN_IN_URL = "/";
 
 export default function LoginPage() {
   const [showOpening, setShowOpening] = useState(true);
   const [hasStarted, setHasStarted] = useState(false);
   const [isFadingOut, setIsFadingOut] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const skipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // ブラウザの自動再生制限対策：ログイン画面での初回操作時にもBGMを確実に有効化
+  // ブラウザの自動再生制限対策 ＋ ページ遷移（アンマウント）時のBGM・タイマー停止処理
   useEffect(() => {
     const unlockAudio = () => {
       if (!openingSound.getMuted()) {
@@ -18,7 +29,14 @@ export default function LoginPage() {
       window.removeEventListener("pointerdown", unlockAudio);
     };
     window.addEventListener("pointerdown", unlockAudio);
-    return () => window.removeEventListener("pointerdown", unlockAudio);
+
+    return () => {
+      window.removeEventListener("pointerdown", unlockAudio);
+      if (skipTimerRef.current) {
+        clearTimeout(skipTimerRef.current);
+      }
+      openingSound.stopBgm();
+    };
   }, []);
 
   // クリック or Enterキー でオープニング開始
@@ -87,7 +105,10 @@ export default function LoginPage() {
     e.stopPropagation();
     openingSound.startBgm();
     setIsFadingOut(true);
-    setTimeout(() => {
+    if (skipTimerRef.current) {
+      clearTimeout(skipTimerRef.current);
+    }
+    skipTimerRef.current = setTimeout(() => {
       setShowOpening(false);
       setIsFadingOut(false);
       setIsMuted(openingSound.getMuted());
@@ -257,50 +278,36 @@ export default function LoginPage() {
         </div>
 
         {/* 下部のカードが読みやすくなるよう、足元だけほんのりグラデーション */}
-        <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-sky-950/35 via-sky-900/10 to-transparent pointer-events-none" />
+        <div className="absolute inset-x-0 bottom-0 h-44 bg-linear-to-t from-sky-950/35 via-sky-900/10 to-transparent pointer-events-none" />
 
-        {/* ログインカード（中央下に配置・高さを抑えたスリムなガラスUI） */}
-        <div className="relative z-10 w-full max-w-xl rounded-3xl border border-white/80 bg-white/65 px-6 py-5 shadow-[0_8px_32px_rgba(2,132,199,0.25)] backdrop-blur-md sm:px-8 sm:py-6">
-          <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-            {/* 左側：タイトルとキャッチコピー */}
-            <div className="text-center sm:text-left">
-              <p className="text-[10px] font-bold tracking-widest text-sky-700 uppercase">
-                Let&apos;s start your developer journey!
-              </p>
-              <h1 className="text-2xl font-extrabold tracking-tight text-sky-950 sm:text-3xl">
-                GitBuddy
-              </h1>
-              <p className="mt-0.5 text-xs font-medium text-slate-700">
-                一緒に学ぼう、GitHub。
-              </p>
-            </div>
+        {/* ログインカード（中央下に配置・ガラスUI） */}
+        <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/80 bg-white/75 p-4 shadow-[0_8px_32px_rgba(2,132,199,0.25)] backdrop-blur-md sm:p-6">
+          <div className="mb-3 text-center">
+            <p className="text-[10px] font-bold tracking-widest text-sky-700 uppercase">
+              Let&apos;s start your developer journey!
+            </p>
+            <h1 className="text-2xl font-extrabold tracking-tight text-sky-950">
+              GitBuddy
+            </h1>
+            <p className="mt-0.5 text-xs font-medium text-slate-700">
+              一緒に学ぼう、GitHub。
+            </p>
+          </div>
 
-            {/* 右側：Googleログインボタン */}
-            <button
-              type="button"
-              onClick={() => alert("Googleログイン処理を実行します！")}
-              className="flex w-full shrink-0 items-center justify-center gap-2.5 rounded-full border border-white bg-white/95 px-6 py-3 text-sm font-bold text-slate-700 shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-lg active:translate-y-0 sm:w-auto"
+          <div className="flex justify-center">
+            <Suspense
+              fallback={
+                <div className="py-6 text-xs font-medium text-slate-600">
+                  読み込み中...
+                </div>
+              }
             >
-              <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
-                <path
-                  fill="#4285F4"
-                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.22 1.18-3.24 0-5.99-2.19-6.97-5.13H1.01v3.14C3.05 21.23 7.24 24 12 24z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.03 14.04c-.25-.74-.39-1.54-.39-2.36s.14-1.62.39-2.36V6.18H1.01C.37 7.45 0 8.88 0 10.36s.37 2.91 1.01 4.18l4.02-3.14z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 4.75c1.79 0 3.41.62 4.68 1.82l3.51-3.51C18.07 1.19 15.3 0 12 0 7.24 0 3.05 2.77 1.01 6.82l4.02 3.14c.98-2.94 3.73-5.21 6.97-5.21z"
-                />
-              </svg>
-              Googleでログイン
-            </button>
+              <SignIn
+                routing="path"
+                path="/login"
+                fallbackRedirectUrl={AFTER_SIGN_IN_URL}
+              />
+            </Suspense>
           </div>
         </div>
 

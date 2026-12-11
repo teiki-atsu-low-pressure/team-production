@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Layout } from "@/components/Layout";
 
 // キャラクターの型定義
@@ -13,12 +14,10 @@ interface CharacterData {
   role: string;
   description: string;
   accentColor: string;
-  // 通常・表情差分・背景スチルの画像パス（public配下に配置してください）
   images: {
     normal: string;
     smile: string;
   };
-  // ログイン時・通常時・クリック時のセリフパターン
   dialogues: {
     greeting: string;
     clicks: string[];
@@ -104,29 +103,50 @@ const CHARACTERS: Record<CharacterId, CharacterData> = {
   },
 };
 
+const STORAGE_KEY = "gitbuddy_favorite_character";
+const FAVORITE_EVENT = "gitbuddy:favorite-change";
+
+// localStorage と同期するための外部ストア購読関数
+function subscribeFavorite(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(FAVORITE_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(FAVORITE_EVENT, callback);
+  };
+}
+
+function getFavoriteSnapshot(): CharacterId {
+  const saved = window.localStorage.getItem(STORAGE_KEY) as CharacterId | null;
+  return saved && CHARACTERS[saved] ? saved : "ren";
+}
+
+function getFavoriteServerSnapshot(): CharacterId {
+  return "ren";
+}
+
 export default function HomePage() {
-  // お気に入りキャラクター状態（初期値: レン）
-  const [favoriteId, setFavoriteId] = useState<CharacterId>("ren");
+  // useEffect内でsetStateせず安全にlocalStorageからお気に入りキャラを取得
+  const favoriteId = useSyncExternalStore(
+    subscribeFavorite,
+    getFavoriteSnapshot,
+    getFavoriteServerSnapshot
+  );
+
   // 表情切り替え用ステート（normal / smile）
   const [expression, setExpression] = useState<"normal" | "smile">("normal");
-  // セリフ表示用ステート
-  const [dialogue, setDialogue] = useState<string>(CHARACTERS.ren.dialogues.greeting);
+  // クリック時のセリフ管理（null のときは現在のキャラの greeting を表示）
+  const [customDialogue, setCustomDialogue] = useState<string | null>(null);
   const [clickIndex, setClickIndex] = useState<number>(0);
   // キャラクター一覧・お気に入り設定モーダル表示状態
   const [isCharacterModalOpen, setIsCharacterModalOpen] = useState<boolean>(false);
+  // 画像未配置時のフォールバック用
+  const [imgError, setImgError] = useState<boolean>(false);
 
   const currentCharacter = CHARACTERS[favoriteId];
+  const dialogue = customDialogue ?? currentCharacter.dialogues.greeting;
 
-  // 初回マウント時にlocalStorageからお気に入りキャラを読み込み
-  useEffect(() => {
-    const saved = localStorage.getItem("gitbuddy_favorite_character") as CharacterId | null;
-    if (saved && CHARACTERS[saved]) {
-      setFavoriteId(saved);
-      setDialogue(CHARACTERS[saved].dialogues.greeting);
-    }
-  }, []);
-
-  // 一定時間（5秒）ごとに表情を自動で切り替える
+  // 一定時間（5秒）ごとに表情を自動で切り替える（コールバック内でのsetStateなのでLintルール準拠）
   useEffect(() => {
     const timer = setInterval(() => {
       setExpression((prev) => (prev === "normal" ? "smile" : "normal"));
@@ -138,18 +158,19 @@ export default function HomePage() {
   const handleCharacterClick = () => {
     const clicks = currentCharacter.dialogues.clicks;
     const nextDialogue = clicks[clickIndex % clicks.length];
-    setDialogue(nextDialogue);
+    setCustomDialogue(nextDialogue);
     setClickIndex((prev) => prev + 1);
     setExpression("smile");
   };
 
   // お気に入りキャラクター変更処理
   const handleSelectFavorite = (id: CharacterId) => {
-    setFavoriteId(id);
-    localStorage.setItem("gitbuddy_favorite_character", id);
-    setDialogue(CHARACTERS[id].dialogues.greeting);
+    window.localStorage.setItem(STORAGE_KEY, id);
+    window.dispatchEvent(new Event(FAVORITE_EVENT));
+    setCustomDialogue(null);
     setClickIndex(0);
     setExpression("normal");
+    setImgError(false);
     setIsCharacterModalOpen(false);
   };
 
@@ -181,15 +202,17 @@ export default function HomePage() {
           title="クリックして会話する"
           className="absolute inset-0 cursor-pointer group"
         >
-          <img
-            src={currentCharacter.images[expression]}
-            alt={currentCharacter.name}
-            className="w-full h-full object-cover object-center animate-character-float transition-opacity duration-500"
-            onError={(e) => {
-              // 画像未配置時のフォールバック背景
-              e.currentTarget.style.display = "none";
-            }}
-          />
+          {!imgError && (
+            <Image
+              src={currentCharacter.images[expression]}
+              alt={currentCharacter.name}
+              fill
+              priority
+              unoptimized
+              className="object-cover object-center animate-character-float transition-opacity duration-500"
+              onError={() => setImgError(true)}
+            />
+          )}
           {/* 下部ボタンの視認性を高める柔らかいブルーグラデーションオーバーレイ */}
           <div className="absolute inset-0 bg-gradient-to-t from-[#1E3A6E]/35 via-transparent to-white/10 pointer-events-none" />
         </div>
@@ -226,7 +249,6 @@ export default function HomePage() {
                 className="group flex items-center gap-4 px-7 py-5 rounded-full bg-[#1E3A6E]/45 hover:bg-[#3B7BF6]/75 backdrop-blur-md border border-white/60 shadow-[0_8px_28px_rgba(30,58,110,0.22)] transition-all duration-300 hover:-translate-y-0.5"
               >
                 <div className="flex-shrink-0 w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-white group-hover:scale-110 transition-transform">
-                  {/* 本のアイコン */}
                   <svg
                     className="w-7 h-7"
                     fill="none"
@@ -258,7 +280,6 @@ export default function HomePage() {
                 className="group flex items-center gap-4 px-7 py-5 rounded-full bg-[#1E3A6E]/45 hover:bg-[#3B7BF6]/75 backdrop-blur-md border border-white/60 shadow-[0_8px_28px_rgba(30,58,110,0.22)] transition-all duration-300 hover:-translate-y-0.5 text-left cursor-pointer"
               >
                 <div className="flex-shrink-0 w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-white group-hover:scale-110 transition-transform">
-                  {/* ユーザーグループアイコン */}
                   <svg
                     className="w-7 h-7"
                     fill="none"
@@ -290,7 +311,6 @@ export default function HomePage() {
         {isCharacterModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E3A6E]/60 backdrop-blur-sm p-4">
             <div className="w-full max-w-3xl rounded-3xl bg-[#F5F8FF] border border-white shadow-2xl overflow-hidden">
-              {/* モーダルヘッダー */}
               <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-blue-100">
                 <div>
                   <h2 className="text-lg font-bold text-[#1E3A6E]">
@@ -309,7 +329,6 @@ export default function HomePage() {
                 </button>
               </div>
 
-              {/* キャラクターカード一覧 */}
               <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[75vh] overflow-y-auto">
                 {(Object.values(CHARACTERS) as CharacterData[]).map((char) => {
                   const isSelected = char.id === favoriteId;

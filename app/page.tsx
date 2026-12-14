@@ -1,6 +1,11 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "@/components/Layout";
@@ -183,7 +188,17 @@ const CHARACTERS: Record<CharacterId, CharacterData> = {
 const BG_IMAGE_PATH = "/images/home.jpg";
 const STORAGE_KEY = "gitbuddy_favorite_character";
 const FAVORITE_EVENT = "gitbuddy:favorite-change";
-const PAUSE_CHARS = new Set(["、", "。", "…", "・", "\n", " ", " ", "！", "？"]);
+const PAUSE_CHARS = new Set([
+  "、",
+  "。",
+  "…",
+  "・",
+  "\n",
+  " ",
+  " ",
+  "！",
+  "？",
+]);
 
 function subscribeFavorite(callback: () => void) {
   window.addEventListener("storage", callback);

@@ -1,12 +1,18 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "@/components/Layout";
 
-// キャラクターの型定義
 type CharacterId = "ren" | "mina" | "aki" | "kai";
+type ExpressionType = "normal" | "smile";
+
+interface DialogueLine {
+  text: string;
+  emotion?: string;
+  expression?: ExpressionType;
+}
 
 interface CharacterData {
   id: CharacterId;
@@ -19,12 +25,51 @@ interface CharacterData {
     smile: string;
   };
   dialogues: {
-    greeting: string;
-    clicks: string[];
+    greeting: DialogueLine;
+    clicks: DialogueLine[];
   };
 }
 
 const CHARACTERS: Record<CharacterId, CharacterData> = {
+  kai: {
+    id: "kai",
+    name: "カイ",
+    role: "GitHub・実践開発担当",
+    description:
+      "無愛想だが実力は確かな天才エンジニア。実践的なチーム開発のコツを導いてくれる。",
+    accentColor: "#1E3A6E",
+    images: {
+      normal: "/images/kai/kai-home.png",
+      smile: "/images/kai/kai-home1.png",
+    },
+    dialogues: {
+      greeting: {
+        text: "お、また来たのか。\n……まあ、悪くない。",
+        emotion: "…",
+        expression: "normal",
+      },
+      clicks: [
+        {
+          // 褒めて照れるセリフ → 笑顔（smile）
+          text: "……お前、前よりずっとコードの扱い方がマシになったな。",
+          emotion: "♪",
+          expression: "smile",
+        },
+        {
+          // 真面目な指導セリフ → クールな通常顔（normal）
+          text: "チーム開発は自分ひとりの作業じゃない。履歴を残す意識を持て。",
+          emotion: "！",
+          expression: "normal",
+        },
+        {
+          // 背中を押す厳しいセリフ → クールな通常顔（normal）
+          text: "迷ってる暇があるなら、まずは練習用リポジトリで手を動かしてみろ。",
+          emotion: "✦",
+          expression: "normal",
+        },
+      ],
+    },
+  },
   ren: {
     id: "ren",
     name: "レン",
@@ -33,15 +78,31 @@ const CHARACTERS: Record<CharacterId, CharacterData> = {
       "冷静で頼れるベテラン。BranchやPull Requestの流れを丁寧に整理してくれる。",
     accentColor: "#3B7BF6",
     images: {
-      normal: "/images/characters/ren_normal.jpg",
-      smile: "/images/characters/ren_smile.jpg",
+      normal: "/images/ren/ren-home.png",
+      smile: "/images/ren/ren-home1.png",
     },
     dialogues: {
-      greeting: "おかえり。焦る必要はないよ。\n順番に整理して進めていこう。",
+      greeting: {
+        text: "おかえり。焦る必要はないよ。\n順番に整理して進めていこう。",
+        emotion: "♪",
+        expression: "smile",
+      },
       clicks: [
-        "ブランチを切っておけば、失敗してもメインは安全だよ。",
-        "Pull Requestを出すときは、変更内容を簡潔に書くとチームが助かるね。",
-        "分からないコマンドがあったら、右下の学習コンテンツを見てみよう。",
+        {
+          text: "ブランチを切っておけば、失敗してもメインは安全だよ。",
+          emotion: "✦",
+          expression: "normal",
+        },
+        {
+          text: "Pull Requestを出すときは、変更内容を簡潔に書くとチームが助かるね。",
+          emotion: "！",
+          expression: "normal",
+        },
+        {
+          text: "分からないコマンドがあったら、右下の学習コンテンツを見てみよう。",
+          emotion: "♪",
+          expression: "smile",
+        },
       ],
     },
   },
@@ -53,15 +114,31 @@ const CHARACTERS: Record<CharacterId, CharacterData> = {
       "明るく前向きなムードメーカー。同じ初心者目線で一緒に悩みながら進んでくれる。",
     accentColor: "#EC4899",
     images: {
-      normal: "/images/characters/mina_normal.jpg",
-      smile: "/images/characters/mina_smile.jpg",
+      normal: "/images/mina/mina-home00.png",
+      smile: "/images/mina/mina-home01.png",
     },
     dialogues: {
-      greeting: "やっほー！待ってたよ！\n今日も一緒にがんばろうねっ！",
+      greeting: {
+        text: "やっほー！待ってたよ！\n今日も一緒にがんばろうねっ！",
+        emotion: "♪",
+        expression: "smile",
+      },
       clicks: [
-        "最初はみんな分からないことだらけだよ！少しずつ覚えよ〜！",
-        "あ、エラーが出ても大丈夫！一緒に原因を探せば怖くないよっ！",
-        "クエストをクリアすると達成感すごいよね！次もいってみよう！",
+        {
+          text: "最初はみんな分からないことだらけだよ！少しずつ覚えよ〜！",
+          emotion: "！",
+          expression: "smile",
+        },
+        {
+          text: "あ、エラーが出ても大丈夫！一緒に原因を探せば怖くないよっ！",
+          emotion: "✦",
+          expression: "normal",
+        },
+        {
+          text: "クエストをクリアすると達成感すごいよね！次もいってみよう！",
+          emotion: "♪",
+          expression: "smile",
+        },
       ],
     },
   },
@@ -73,44 +150,66 @@ const CHARACTERS: Record<CharacterId, CharacterData> = {
       "優しくて面倒見がいい先輩。CommitやPushなど基礎操作を分かりやすく教えてくれる。",
     accentColor: "#2563EB",
     images: {
-      normal: "/images/characters/aki_normal.jpg",
-      smile: "/images/characters/aki_smile.jpg",
+      normal: "/images/aki/aki-home.png",
+      smile: "/images/aki/aki-home1.png",
     },
     dialogues: {
-      greeting: "よっ！今日も来たんだね。\n基本から一緒にやっていこう！",
+      greeting: {
+        text: "よっ！今日も来たんだね。\n基本から一緒にやっていこう！",
+        emotion: "♪",
+        expression: "smile",
+      },
       clicks: [
-        "基本はちゃんと押さえるよ。それが一番の力になるからね！",
-        "まずは git status で今の状態を確認するクセをつけると安心だよ。",
-        "こまめに Commit しておけば、いつでもその時点に戻れるんだ。",
-      ],
-    },
-  },
-  kai: {
-    id: "kai",
-    name: "カイ",
-    role: "GitHub・実践開発担当",
-    description:
-      "無愛想だが実力は確かな天才エンジニア。実践的なチーム開発のコツを導いてくれる。",
-    accentColor: "#1E3A6E",
-    images: {
-      normal: "/images/characters/kai_normal.jpg",
-      smile: "/images/characters/kai_smile.jpg",
-    },
-    dialogues: {
-      greeting: "お、また来たのか。\n……まあ、悪くない。",
-      clicks: [
-        "……お前、前よりずっとコードの扱い方がマシになったな。",
-        "チーム開発は自分ひとりの作業じゃない。履歴を残す意識を持て。",
-        "迷ってる暇があるなら、まずは練習用リポジトリで手を動かしてみろ。",
+        {
+          text: "基本はちゃんと押さえるよ。それが一番の力になるからね！",
+          emotion: "！",
+          expression: "normal",
+        },
+        {
+          text: "まずは git status で今の状態を確認するクセをつけると安心だよ。",
+          emotion: "✦",
+          expression: "normal",
+        },
+        {
+          text: "こまめに Commit しておけば、いつでもその時点に戻れるんだ。",
+          emotion: "♪",
+          expression: "smile",
+        },
       ],
     },
   },
 };
 
+const BG_IMAGE_PATH = "/images/home.jpg";
 const STORAGE_KEY = "gitbuddy_favorite_character";
 const FAVORITE_EVENT = "gitbuddy:favorite-change";
+const PAUSE_CHARS = new Set(["、", "。", "…", "・", "\n", " ", " ", "！", "？"]);
 
-// キャラクター画像が読み込めない場合も、レイアウトが崩れないようにする
+function subscribeFavorite(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(FAVORITE_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(FAVORITE_EVENT, callback);
+  };
+}
+
+function getFavoriteSnapshot(): CharacterId {
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved && saved in CHARACTERS) {
+      return saved as CharacterId;
+    }
+  } catch {
+    // localStorageが使えない場合はデフォルトを返す
+  }
+  return "kai";
+}
+
+function getFavoriteServerSnapshot(): CharacterId {
+  return "kai";
+}
+
 function CharacterAvatar({
   src,
   name,
@@ -145,83 +244,82 @@ function CharacterAvatar({
 }
 
 export default function HomePage() {
-  // useEffect内でsetStateせず安全にlocalStorageからお気に入りキャラを取得
-  const [favoriteId, setFavoriteId] = useState<CharacterId>("ren");
+  const favoriteId = useSyncExternalStore(
+    subscribeFavorite,
+    getFavoriteSnapshot,
+    getFavoriteServerSnapshot,
+  );
 
-  // localStorageからお気に入りを読み込み、変更イベントを購読する
-  useEffect(() => {
-    const syncFavorite = () => {
-      try {
-        const saved = window.localStorage.getItem(STORAGE_KEY);
+  const currentCharacter = CHARACTERS[favoriteId];
 
-        if (saved && saved in CHARACTERS) {
-          setFavoriteId(saved as CharacterId);
-        }
-      } catch {
-        // localStorageが使えない場合は現在の状態を維持する
-      }
-    };
-
-    syncFavorite();
-
-    window.addEventListener("storage", syncFavorite);
-    window.addEventListener(FAVORITE_EVENT, syncFavorite);
-
-    return () => {
-      window.removeEventListener("storage", syncFavorite);
-      window.removeEventListener(FAVORITE_EVENT, syncFavorite);
-    };
-  }, []);
-
-  // 表情切り替え用ステート（normal / smile）
-  const [expression, setExpression] = useState<"normal" | "smile">("normal");
-  // クリック時のセリフ管理（null のときは現在のキャラの greeting を表示）
-  const [customDialogue, setCustomDialogue] = useState<string | null>(null);
+  const [expression, setExpression] = useState<ExpressionType>(
+    currentCharacter.dialogues.greeting.expression ?? "normal",
+  );
+  const [customDialogue, setCustomDialogue] = useState<DialogueLine | null>(
+    null,
+  );
   const [clickIndex, setClickIndex] = useState<number>(0);
-  // キャラクター一覧・お気に入り設定モーダル表示状態
+  const [visibleChars, setVisibleChars] = useState<number>(0);
+  const [tapMotionKey, setTapMotionKey] = useState<number>(0);
   const [isCharacterModalOpen, setIsCharacterModalOpen] =
     useState<boolean>(false);
-  // 画像未配置時のフォールバック用
-  const [imgError, setImgError] = useState<boolean>(false);
+  const [bgError, setBgError] = useState<boolean>(false);
+  const [charImgError, setCharImgError] = useState<boolean>(false);
+
+  const stageRef = useRef<HTMLDivElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const characterListButtonRef = useRef<HTMLButtonElement>(null);
 
-  const currentCharacter = CHARACTERS[favoriteId];
-  const dialogue = customDialogue ?? currentCharacter.dialogues.greeting;
+  const currentLine = customDialogue ?? currentCharacter.dialogues.greeting;
+  const displayedText = currentLine.text.slice(0, visibleChars);
+  const isSpeaking = visibleChars < currentLine.text.length;
 
-  // 画面が表示されている間だけ、5秒ごとに表情を切り替える
+  // 1. セリフの文字送り
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | undefined;
+    if (visibleChars >= currentLine.text.length) return;
 
-    const startTimer = () => {
-      if (timer) return;
-      timer = setInterval(() => {
-        setExpression((prev) => (prev === "normal" ? "smile" : "normal"));
-      }, 5000);
-    };
+    const currentChar = currentLine.text[visibleChars];
+    const isPause = PAUSE_CHARS.has(currentChar);
+    const delay = isPause ? 150 : 45;
 
-    const stopTimer = () => {
-      if (timer) {
-        clearInterval(timer);
-        timer = undefined;
-      }
-    };
+    const stepTimer = setTimeout(() => {
+      setVisibleChars((prev) => prev + 1);
+    }, delay);
 
-    const handleVisibilityChange = () => {
-      if (document.hidden) stopTimer();
-      else startTimer();
-    };
+    return () => clearTimeout(stepTimer);
+  }, [visibleChars, currentLine.text]);
 
-    if (!document.hidden) startTimer();
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+  // 2. クリックして微笑んだあと、4.5秒後に通常顔へ戻す
+  useEffect(() => {
+    if (expression !== "smile") return;
 
-    return () => {
-      stopTimer();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, []);
+    const resetTimer = setTimeout(() => {
+      setExpression("normal");
+    }, 4500);
 
-  // モーダルを開いたら内部へフォーカスを移し、Tab移動をモーダル内に限定する
+    return () => clearTimeout(resetTimer);
+  }, [expression, clickIndex]);
+
+  // 3. マウスカーソル追従パララックス
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = stageRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+
+    el.style.setProperty("--mx", nx.toFixed(3));
+    el.style.setProperty("--my", ny.toFixed(3));
+  };
+
+  const handlePointerLeave = () => {
+    const el = stageRef.current;
+    if (!el) return;
+    el.style.setProperty("--mx", "0");
+    el.style.setProperty("--my", "0");
+  };
+
+  // モーダル内のフォーカストラップ＆Escapeキー対応
   useEffect(() => {
     if (!isCharacterModalOpen) return;
 
@@ -257,7 +355,6 @@ export default function HomePage() {
     };
 
     const triggerButton = characterListButtonRef.current;
-
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
@@ -266,121 +363,274 @@ export default function HomePage() {
     };
   }, [isCharacterModalOpen]);
 
-  // キャラクタークリック時に別のセリフへ切り替え＋笑顔にする
+  // キャラクター・吹き出しクリック時のリアクション（セリフごとの表情を適用）
   const handleCharacterClick = () => {
+    if (isSpeaking) {
+      setVisibleChars(currentLine.text.length);
+      return;
+    }
+
     const clicks = currentCharacter.dialogues.clicks;
-    const nextDialogue = clicks[clickIndex % clicks.length];
-    setCustomDialogue(nextDialogue);
+    const nextLine = clicks[clickIndex % clicks.length];
+    setCustomDialogue(nextLine);
+    setVisibleChars(0);
     setClickIndex((prev) => prev + 1);
-    setExpression("smile");
+    setExpression(nextLine.expression ?? "normal");
+    setTapMotionKey((prev) => prev + 1);
   };
 
   // お気に入りキャラクター変更処理
   const handleSelectFavorite = (id: CharacterId) => {
-    // Reactのstateを更新
-    setFavoriteId(id);
-
-    // localStorageへ保存
     try {
       window.localStorage.setItem(STORAGE_KEY, id);
     } catch {
       // 保存できなくてもページ内では選択状態を維持する
     }
 
-    // 同じタブ内の変更を通知
     window.dispatchEvent(new Event(FAVORITE_EVENT));
 
+    const nextChar = CHARACTERS[id];
     setCustomDialogue(null);
+    setVisibleChars(0);
     setClickIndex(0);
-    setExpression("normal");
-    setImgError(false);
+    setExpression(nextChar.dialogues.greeting.expression ?? "normal");
+    setCharImgError(false);
     setIsCharacterModalOpen(false);
   };
 
   return (
     <Layout>
-      {/* キャラクターのゆっくり上下浮遊アニメーション定義 */}
-      <style jsx global>{`
-        @keyframes floatSlow {
-          0%,
-          100% {
-            transform: translateY(0px) scale(1.01);
+      <style>{`
+        @keyframes twstBreath {
+          0%, 100% {
+            transform: translateY(0px) scaleY(1) scaleX(1);
           }
-          50% {
-            transform: translateY(-10px) scale(1.01);
+          45% {
+            transform: translateY(-12px) scaleY(1.016) scaleX(1.008);
+          }
+          55% {
+            transform: translateY(-12px) scaleY(1.016) scaleX(1.008);
           }
         }
-        .animate-character-float {
-          animation: floatSlow 5.5s ease-in-out infinite;
+
+        @keyframes twstSway {
+          0%, 100% {
+            transform: rotate(0deg) translateX(0px);
+          }
+          30% {
+            transform: rotate(1.6deg) translateX(9px);
+          }
+          70% {
+            transform: rotate(-1.6deg) translateX(-9px);
+          }
+        }
+
+        @keyframes twstTapReaction {
+          0% {
+            transform: scale(1) translateY(0px) rotate(0deg);
+          }
+          28% {
+            transform: scale(1.04) translateY(12px) rotate(2deg);
+          }
+          65% {
+            transform: scale(1.025) translateY(-8px) rotate(-0.8deg);
+          }
+          100% {
+            transform: scale(1) translateY(0px) rotate(0deg);
+          }
+        }
+
+        @keyframes twstTalkPulse {
+          0%, 100% {
+            transform: translateY(0px) rotate(0deg);
+          }
+          50% {
+            transform: translateY(-5px) rotate(-0.7deg);
+          }
+        }
+
+        @keyframes gitbuddyEmotionSoft {
+          0% {
+            opacity: 0;
+            transform: translateY(6px) scale(0.85);
+          }
+          100% {
+            opacity: 1;
+            transform: translateY(0px) scale(1);
+          }
+        }
+
+        .twst-sway-layer {
+          transform-origin: bottom center;
+          animation: twstSway 7.2s ease-in-out infinite;
+        }
+
+        .twst-breath-layer {
+          transform-origin: bottom center;
+          animation: twstBreath 4.4s ease-in-out infinite;
+        }
+
+        .twst-tap-layer {
+          transform-origin: bottom center;
+          animation: twstTapReaction 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .twst-talk-layer {
+          transform-origin: bottom center;
+          animation: twstTalkPulse 0.55s ease-in-out infinite;
+        }
+
+        .gitbuddy-emotion {
+          animation: gitbuddyEmotionSoft 0.45s ease-out forwards;
         }
       `}</style>
 
-      {/* メインビューポート（ブルー・水色基調のフルスクリーン空間） */}
-      <div className="relative w-full h-[calc(100vh-64px)] min-h-[600px] overflow-hidden bg-gradient-to-br from-[#EBF3FF] via-[#D6E6FF] to-[#B8D4FF] select-none">
-        {/* キャラクター＆背景イラスト（クリックでセリフ変化＆ゆっくり上下に浮遊） */}
+      <div
+        ref={stageRef}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        style={
+          {
+            "--mx": "0",
+            "--my": "0",
+          } as React.CSSProperties
+        }
+        className="relative w-full h-full min-h-[600px] overflow-hidden bg-gradient-to-br from-[#EBF3FF] via-[#D6E6FF] to-[#B8D4FF] select-none"
+      >
+        {/* レイヤー1：背景画像 */}
+        <div
+          style={{
+            transform:
+              "scale(1.06) translate(calc(var(--mx) * -16px), calc(var(--my) * -10px))",
+            transition: "transform 0.3s ease-out",
+          }}
+          className="absolute inset-0 z-0 pointer-events-none"
+        >
+          {!bgError && (
+            <Image
+              src={BG_IMAGE_PATH}
+              alt=""
+              fill
+              priority
+              className="object-cover object-center"
+              onError={() => setBgError(true)}
+            />
+          )}
+          <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#1E3A6E]/40 to-transparent" />
+        </div>
+
+        {/* レイヤー2：キャラクター立ち絵 */}
         <button
           type="button"
           onClick={handleCharacterClick}
           aria-label={`${currentCharacter.name}と会話する`}
           title="クリックして会話する"
-          className="absolute inset-0 cursor-pointer group text-left"
+          className="absolute -bottom-3 left-1/2 -translate-x-1/2 md:left-[2%] md:translate-x-0 lg:left-[4%] z-10 w-[360px] sm:w-[440px] md:w-[500px] lg:w-[560px] h-[94%] max-h-[840px] cursor-pointer focus:outline-none bg-transparent border-0 p-0"
         >
-          {!imgError ? (
-            <Image
-              src={currentCharacter.images[expression]}
-              alt=""
-              fill
-              priority
-              className="object-cover object-center animate-character-float transition-opacity duration-500"
-              onError={() => setImgError(true)}
-            />
-          ) : (
-            <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#D6E6FF] to-[#B8D4FF]">
-              <span className="text-7xl font-bold text-[#1E3A6E]/50">
-                {currentCharacter.name.slice(0, 1)}
-              </span>
+          <div
+            style={{
+              transform:
+                "translate(calc(var(--mx) * 20px), calc(var(--my) * 10px)) rotate(calc(var(--mx) * 1.8deg))",
+              transformOrigin: "bottom center",
+              transition: "transform 0.25s ease-out",
+            }}
+            className="relative w-full h-full"
+          >
+            <div className="relative w-full h-full twst-sway-layer">
+              <div className="relative w-full h-full twst-breath-layer">
+                <div
+                  key={tapMotionKey}
+                  className={`relative w-full h-full ${
+                    tapMotionKey > 0 ? "twst-tap-layer" : ""
+                  }`}
+                >
+                  <div
+                    className={`relative w-full h-full ${
+                      isSpeaking ? "twst-talk-layer" : ""
+                    }`}
+                  >
+                    {!charImgError ? (
+                      <>
+                        <Image
+                          src={currentCharacter.images.normal}
+                          alt=""
+                          fill
+                          priority
+                          className={`object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)] ${
+                            expression === "normal" ? "visible" : "invisible"
+                          }`}
+                          onError={() => setCharImgError(true)}
+                        />
+                        <Image
+                          src={currentCharacter.images.smile}
+                          alt=""
+                          fill
+                          priority
+                          className={`object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)] ${
+                            expression === "smile" ? "visible" : "invisible"
+                          }`}
+                          onError={() => setCharImgError(true)}
+                        />
+                      </>
+                    ) : (
+                      <div className="w-full h-full flex items-end justify-center pb-12">
+                        <div className="px-6 py-4 rounded-2xl bg-white/85 backdrop-blur-md border border-white text-[#1E3A6E] text-sm font-bold shadow-lg text-center">
+                          <p>{currentCharacter.name} の立ち絵（準備中）</p>
+                          <p className="text-xs font-normal text-slate-500 mt-1">
+                            {currentCharacter.images.normal}{" "}
+                            を配置すると表示されます
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
-          )}
-          {/* 下部ボタンの視認性を高める柔らかいブルーグラデーションオーバーレイ */}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#1E3A6E]/35 via-transparent to-white/10 pointer-events-none" />
+          </div>
         </button>
 
-        {/* 右側エリア：会話吹き出し ＋ すりガラス風アクションボタン */}
-        <div className="relative z-10 h-full flex flex-col justify-end items-end px-6 pb-10 md:px-12 md:pb-14 pointer-events-none">
-          <div className="w-full max-w-[680px] flex flex-col gap-6 pointer-events-auto">
-            {/* 会話欄（キャラクター名バッジ ＋ セリフ） */}
+        {/* レイヤー3：右側UI */}
+        <div className="relative z-20 h-full max-w-[1440px] mx-auto flex flex-col justify-end md:justify-center items-center md:items-end px-6 pb-8 md:px-10 lg:px-14 pointer-events-none">
+          <div className="w-full md:w-[56%] lg:w-[54%] max-w-[640px] flex flex-col gap-6 md:gap-8 md:mt-12 pointer-events-auto">
+            {/* 会話欄 */}
             <button
               type="button"
               onClick={handleCharacterClick}
               aria-label={`${currentCharacter.name}のセリフを次へ進める`}
-              className="relative self-start md:self-center w-full max-w-[460px] rounded-2xl bg-white/80 backdrop-blur-md border border-white/90 shadow-[0_8px_32px_rgba(30,58,110,0.16)] p-5 pt-6 cursor-pointer transition-transform hover:scale-[1.01] text-left"
+              className="relative self-center md:self-start w-full max-w-[420px] rounded-2xl bg-white/75 hover:bg-white/90 backdrop-blur-md border border-white/90 shadow-[0_8px_32px_rgba(30,58,110,0.16)] p-5 pt-6 cursor-pointer transition-colors duration-300 text-left"
             >
-              {/* キャラクター名バッジ */}
               <div className="absolute -top-3.5 left-5 px-5 py-1 rounded-full bg-[#1E3A6E] text-white text-sm font-bold tracking-wider shadow-md">
                 {currentCharacter.name}
               </div>
 
-              {/* セリフテキスト */}
-              <p className="text-[#1E3A6E] text-base md:text-[17px] font-medium leading-relaxed whitespace-pre-line pr-4">
-                {dialogue}
+              {currentLine.emotion && (
+                <div
+                  key={`${currentLine.text}-${clickIndex}`}
+                  className="gitbuddy-emotion absolute -top-4 right-5 w-8 h-8 rounded-full bg-[#3B7BF6] text-white text-sm font-bold flex items-center justify-center shadow-md border-2 border-white"
+                >
+                  {currentLine.emotion}
+                </div>
+              )}
+
+              <p className="text-[#1E3A6E] text-base md:text-[16px] font-medium leading-relaxed whitespace-pre-line pr-4 min-h-[3.2em]">
+                {displayedText}
               </p>
 
-              {/* クリック促し三角アイコン */}
-              <span className="absolute bottom-3 right-4 text-[#3B7BF6] text-xs animate-bounce">
+              <span className="absolute bottom-3 right-4 text-[#3B7BF6] text-xs opacity-75">
                 ▼
               </span>
             </button>
 
-            {/* 下部メニュー：すりガラス風ピル型ボタン（学習コンテンツ / キャラクター一覧） */}
+            {/* 下部メニュー */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
-              {/* 学習コンテンツ（図鑑・豆知識） -> /study */}
               <Link
                 href="/study"
-                className="group flex items-center gap-4 px-7 py-5 rounded-full bg-[#1E3A6E]/45 hover:bg-[#3B7BF6]/75 backdrop-blur-md border border-white/60 shadow-[0_8px_28px_rgba(30,58,110,0.22)] transition-all duration-300 hover:-translate-y-0.5"
+                className="group flex items-center gap-3.5 px-5 py-4 rounded-full bg-[#1E3A6E]/55 hover:bg-[#3B7BF6]/80 backdrop-blur-md border border-white/60 shadow-[0_8px_28px_rgba(30,58,110,0.22)] transition-all duration-300 hover:-translate-y-0.5"
               >
-                <div className="flex-shrink-0 w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-white group-hover:scale-110 transition-transform">
+                <div className="flex-shrink-0 w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center text-white group-hover:scale-105 transition-transform duration-300">
                   <svg
-                    className="w-7 h-7"
+                    className="w-6 h-6"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth={2}
@@ -393,26 +643,25 @@ export default function HomePage() {
                     />
                   </svg>
                 </div>
-                <div className="text-left">
-                  <div className="text-white font-bold text-lg tracking-wide">
+                <div className="text-left min-w-0">
+                  <div className="text-white font-bold text-base lg:text-[17px] tracking-wide whitespace-nowrap">
                     学習コンテンツ
                   </div>
-                  <div className="text-white/85 text-xs mt-0.5">
+                  <div className="text-white/85 text-xs mt-0.5 whitespace-nowrap">
                     図鑑・豆知識
                   </div>
                 </div>
               </Link>
 
-              {/* キャラクター一覧（仲間紹介・お気に入り設定モーダルを開く） */}
               <button
                 ref={characterListButtonRef}
                 type="button"
                 onClick={() => setIsCharacterModalOpen(true)}
-                className="group flex items-center gap-4 px-7 py-5 rounded-full bg-[#1E3A6E]/45 hover:bg-[#3B7BF6]/75 backdrop-blur-md border border-white/60 shadow-[0_8px_28px_rgba(30,58,110,0.22)] transition-all duration-300 hover:-translate-y-0.5 text-left cursor-pointer"
+                className="group flex items-center gap-3.5 px-5 py-4 rounded-full bg-[#1E3A6E]/55 hover:bg-[#3B7BF6]/80 backdrop-blur-md border border-white/60 shadow-[0_8px_28px_rgba(30,58,110,0.22)] transition-all duration-300 hover:-translate-y-0.5 text-left cursor-pointer"
               >
-                <div className="flex-shrink-0 w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-white group-hover:scale-110 transition-transform">
+                <div className="flex-shrink-0 w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center text-white group-hover:scale-105 transition-transform duration-300">
                   <svg
-                    className="w-7 h-7"
+                    className="w-6 h-6"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth={2}
@@ -425,11 +674,11 @@ export default function HomePage() {
                     />
                   </svg>
                 </div>
-                <div>
-                  <div className="text-white font-bold text-lg tracking-wide">
+                <div className="min-w-0">
+                  <div className="text-white font-bold text-base lg:text-[17px] tracking-wide whitespace-nowrap">
                     キャラクター一覧
                   </div>
-                  <div className="text-white/85 text-xs mt-0.5">
+                  <div className="text-white/85 text-xs mt-0.5 whitespace-nowrap">
                     仲間紹介・お気に入り
                   </div>
                 </div>
@@ -489,7 +738,6 @@ export default function HomePage() {
                     >
                       <div>
                         <div className="flex items-center gap-3">
-                          {/* キャラクターアイコン（サムネイル） */}
                           <CharacterAvatar
                             src={char.images.normal}
                             name={char.name}

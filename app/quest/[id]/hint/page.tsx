@@ -48,8 +48,8 @@ type HintData = {
 
 const HINT_DATA: Record<string, HintData> = {
   "1": {
-    questLabel: "Quest 01",
-    badgeTitle: "第1話「始まりのプロジェクト」",
+    questLabel: "第1章・Quest 01",
+    badgeTitle: "第1章 第1話「始まりのプロジェクト」",
     characterName: "カイ",
     characterAdvice:
       "まずは左のミッションパネルから練習用リポジトリを作るところからだ。作れたらターミナルで git status を打って状態を見てみろ！",
@@ -87,8 +87,8 @@ const HINT_DATA: Record<string, HintData> = {
     backHref: "/quest/1",
   },
   "2": {
-    questLabel: "Quest 02",
-    badgeTitle: "第2話「開発の記録」",
+    questLabel: "第1章・Quest 02",
+    badgeTitle: "第1章 第2話「開発の記録」",
     characterName: "アキ",
     characterAdvice:
       "エディタで index.html を少し書き換えたら、ターミナルで add → commit → push の順番に打つのがコツだよ！",
@@ -126,8 +126,8 @@ const HINT_DATA: Record<string, HintData> = {
     backHref: "/quest/2",
   },
   "3": {
-    questLabel: "Quest 03",
-    badgeTitle: "第3話「仲間とつながる場所」",
+    questLabel: "第1章・Quest 03",
+    badgeTitle: "第1章 第3話「仲間とつながる場所」",
     characterName: "レン",
     characterAdvice:
       "作業を始める前に git pull で最新状態を取り込むのが鉄則だ。そのあと login.html を編集してプッシュしろ。",
@@ -168,8 +168,8 @@ const HINT_DATA: Record<string, HintData> = {
     backHref: "/quest/3",
   },
   "4": {
-    questLabel: "Quest 04",
-    badgeTitle: "第4話「交差する開発」",
+    questLabel: "第2章・Quest 04",
+    badgeTitle: "第2章 第1話「交差する開発」",
     characterName: "レン",
     characterAdvice:
       "main ブランチのまま作業するな。必ず git switch -c feature-a で新しいブランチを作ってから編集・プッシュしろ。",
@@ -211,8 +211,8 @@ const HINT_DATA: Record<string, HintData> = {
     backHref: "/quest/4",
   },
   "5": {
-    questLabel: "Quest 05",
-    badgeTitle: "第5話「開発の衝突」",
+    questLabel: "第2章・Quest 05",
+    badgeTitle: "第2章 第2話「開発の衝突」",
     characterName: "カイ",
     characterAdvice:
       "エディタに <<<<<<< HEAD みたいな変な記号が出てるだろ？不要な記号を全部消して、残したいコードだけにしてからコミットしろ！",
@@ -249,8 +249,8 @@ const HINT_DATA: Record<string, HintData> = {
     backHref: "/quest/5",
   },
   "6": {
-    questLabel: "Quest 06",
-    badgeTitle: "第6話「コードを提出せよ」",
+    questLabel: "第2章・Quest 06",
+    badgeTitle: "第2章 第3話「コードを提出せよ」",
     characterName: "カイ",
     characterAdvice:
       "ブランチを作ってプッシュしたら、最後は gh pr create だ。これで俺たちにコードレビューを依頼できるぞ！",
@@ -288,8 +288,8 @@ const HINT_DATA: Record<string, HintData> = {
     backHref: "/quest/6",
   },
   "7": {
-    questLabel: "Quest 07",
-    badgeTitle: "第7話「開発チームの司令塔」",
+    questLabel: "第3章・Quest 07",
+    badgeTitle: "第3章 第1話「開発チームの司令塔」",
     characterName: "レン",
     characterAdvice:
       "GitHub Flow の基本サイクルだ。タスク用ブランチを切り、実装をプッシュして Pull Request を提出しろ。",
@@ -330,8 +330,8 @@ const HINT_DATA: Record<string, HintData> = {
     backHref: "/quest/7",
   },
   "8": {
-    questLabel: "Quest 08",
-    badgeTitle: "第8話「予期せぬエラー」",
+    questLabel: "第3章・Quest 08",
+    badgeTitle: "第3章 第2話「予期せぬエラー」",
     characterName: "アキ",
     characterAdvice:
       "まずは git diff か git log でどこがおかしいか確認してね！index.html の status-error を status-ok に直せば復旧できるよ！",
@@ -373,8 +373,8 @@ const HINT_DATA: Record<string, HintData> = {
     backHref: "/quest/8",
   },
   "9": {
-    questLabel: "Final Quest",
-    badgeTitle: "第9話「僕たちの完成形」",
+    questLabel: "第3章・Final Quest",
+    badgeTitle: "第3章 第3話「僕たちの完成形」",
     characterName: "ミナ",
     characterAdvice:
       "いよいよ最後の仕上げだよ！ブランチを作って、festival-app.js を編集して、コミット＆プッシュから PR 作成まで一気にやりきろう！",
@@ -445,37 +445,36 @@ async function HintContent({ params }: Props) {
       <div className="hint-page-wrapper">
         {/* 共通Layoutの左サイドバーを非表示にし、上部ヘッダー固定＋main内スクロール1本に統一 */}
         <style>{`
+          html, body {
+            height: 100% !important;
+            overflow: hidden !important;
+          }
           .hint-page-wrapper aside {
             display: none !important;
           }
-          /* Layoutのルート（ログアウトバー + 全体コンテナ）を画面高さに固定 */
+          /* Layout内のすべてのdivラッパーが縦に突き抜けないよう制限 */
           .hint-page-wrapper > div {
             display: flex !important;
             flex-direction: column !important;
-            height: 100vh !important;
-            max-height: 100vh !important;
+            height: 100dvh !important;
+            max-height: 100dvh !important;
             overflow: hidden !important;
           }
-          /* ログアウトバーの次のラッパー（ヘッダー + 本体）も縮められるようにする */
-          .hint-page-wrapper > div > div:last-child {
+          .hint-page-wrapper > div div:has(> main),
+          .hint-page-wrapper > div div:has(> div > main) {
             display: flex !important;
             flex-direction: column !important;
             flex: 1 1 0% !important;
             min-height: 0 !important;
             overflow: hidden !important;
           }
-          /* aside と main を囲む横並びコンテナにも min-height: 0 を強制 */
-          .hint-page-wrapper > div > div:last-child > div {
-            flex: 1 1 0% !important;
-            min-height: 0 !important;
-            overflow: hidden !important;
-          }
-          /* main だけが一番下までスクロールするようにする */
+          /* main だけにスクロールバーを1本だけ出す */
           .hint-page-wrapper main {
             flex: 1 1 0% !important;
             height: 100% !important;
             min-height: 0 !important;
             overflow-y: auto !important;
+            overflow-x: hidden !important;
           }
         `}</style>
         <Layout>

@@ -442,22 +442,18 @@ async function HintContent({ params }: Props) {
 
   return (
     <QuestAccess>
-      <div className="hint-page-wrapper">
-        {/* 共通Layoutの左サイドバーを非表示にし、上部ヘッダー固定＋main内スクロール1本に統一 */}
+      <div className="hint-page-wrapper fixed inset-0 z-10 flex flex-col overflow-hidden bg-[#eef4ff]">
+        {/* .hint-page-wrapper 内だけで完結させ、html / body への干渉を防止 */}
         <style>{`
-          html, body {
-            height: 100% !important;
-            overflow: hidden !important;
-          }
           .hint-page-wrapper aside {
             display: none !important;
           }
-          /* Layout内のすべてのdivラッパーが縦に突き抜けないよう制限 */
+          /* QuestAccessやLayout内のdivが画面高さを超えないようにし、内側のスクロールバーを1本に統一 */
           .hint-page-wrapper > div {
             display: flex !important;
             flex-direction: column !important;
-            height: 100dvh !important;
-            max-height: 100dvh !important;
+            flex: 1 1 0% !important;
+            min-height: 0 !important;
             overflow: hidden !important;
           }
           .hint-page-wrapper > div div:has(> main),
@@ -468,7 +464,6 @@ async function HintContent({ params }: Props) {
             min-height: 0 !important;
             overflow: hidden !important;
           }
-          /* main だけにスクロールバーを1本だけ出す */
           .hint-page-wrapper main {
             flex: 1 1 0% !important;
             height: 100% !important;

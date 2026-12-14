@@ -55,19 +55,16 @@ const CHARACTERS: Record<CharacterId, CharacterData> = {
       },
       clicks: [
         {
-          // 褒めて照れるセリフ → 笑顔（smile）
           text: "……お前、前よりずっとコードの扱い方がマシになったな。",
           emotion: "♪",
           expression: "smile",
         },
         {
-          // 真面目な指導セリフ → クールな通常顔（normal）
           text: "チーム開発は自分ひとりの作業じゃない。履歴を残す意識を持て。",
           emotion: "！",
           expression: "normal",
         },
         {
-          // 背中を押す厳しいセリフ → クールな通常顔（normal）
           text: "迷ってる暇があるなら、まずは練習用リポジトリで手を動かしてみろ。",
           emotion: "✦",
           expression: "normal",
@@ -246,6 +243,7 @@ function CharacterAvatar({
           src={src}
           alt={name}
           fill
+          unoptimized
           className="object-cover object-top"
           onError={() => setHasError(true)}
         />
@@ -378,7 +376,7 @@ export default function HomePage() {
     };
   }, [isCharacterModalOpen]);
 
-  // キャラクター・吹き出しクリック時のリアクション（セリフごとの表情を適用）
+  // キャラクター・吹き出しクリック時のリアクション
   const handleCharacterClick = () => {
     if (isSpeaking) {
       setVisibleChars(currentLine.text.length);
@@ -421,10 +419,10 @@ export default function HomePage() {
             transform: translateY(0px) scaleY(1) scaleX(1);
           }
           45% {
-            transform: translateY(-12px) scaleY(1.016) scaleX(1.008);
+            transform: translateY(-8px) scaleY(1.012) scaleX(1.006);
           }
           55% {
-            transform: translateY(-12px) scaleY(1.016) scaleX(1.008);
+            transform: translateY(-8px) scaleY(1.012) scaleX(1.006);
           }
         }
 
@@ -433,10 +431,10 @@ export default function HomePage() {
             transform: rotate(0deg) translateX(0px);
           }
           30% {
-            transform: rotate(1.6deg) translateX(9px);
+            transform: rotate(1.4deg) translateX(8px);
           }
           70% {
-            transform: rotate(-1.6deg) translateX(-9px);
+            transform: rotate(-1.4deg) translateX(-8px);
           }
         }
 
@@ -445,10 +443,10 @@ export default function HomePage() {
             transform: scale(1) translateY(0px) rotate(0deg);
           }
           28% {
-            transform: scale(1.04) translateY(12px) rotate(2deg);
+            transform: scale(1.035) translateY(8px) rotate(1.6deg);
           }
           65% {
-            transform: scale(1.025) translateY(-8px) rotate(-0.8deg);
+            transform: scale(1.02) translateY(-6px) rotate(-0.6deg);
           }
           100% {
             transform: scale(1) translateY(0px) rotate(0deg);
@@ -460,7 +458,7 @@ export default function HomePage() {
             transform: translateY(0px) rotate(0deg);
           }
           50% {
-            transform: translateY(-5px) rotate(-0.7deg);
+            transform: translateY(-4px) rotate(-0.5deg);
           }
         }
 
@@ -498,6 +496,11 @@ export default function HomePage() {
         .gitbuddy-emotion {
           animation: gitbuddyEmotionSoft 0.45s ease-out forwards;
         }
+
+        .twst-bottom-fade {
+          -webkit-mask-image: linear-gradient(to bottom, black 86%, transparent 100%);
+          mask-image: linear-gradient(to bottom, black 86%, transparent 100%);
+        }
       `}</style>
 
       <div
@@ -510,7 +513,7 @@ export default function HomePage() {
             "--my": "0",
           } as React.CSSProperties
         }
-        className="relative w-full h-full min-h-[600px] overflow-hidden bg-gradient-to-br from-[#EBF3FF] via-[#D6E6FF] to-[#B8D4FF] select-none"
+        className="relative w-full h-[calc(100dvh-64px)] min-h-[560px] overflow-hidden bg-gradient-to-br from-[#EBF3FF] via-[#D6E6FF] to-[#B8D4FF] select-none"
       >
         {/* レイヤー1：背景画像 */}
         <div
@@ -527,6 +530,7 @@ export default function HomePage() {
               alt=""
               fill
               priority
+              unoptimized
               className="object-cover object-center"
               onError={() => setBgError(true)}
             />
@@ -534,18 +538,12 @@ export default function HomePage() {
           <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#1E3A6E]/40 to-transparent" />
         </div>
 
-        {/* レイヤー2：キャラクター立ち絵 */}
-        <button
-          type="button"
-          onClick={handleCharacterClick}
-          aria-label={`${currentCharacter.name}と会話する`}
-          title="クリックして会話する"
-          className="absolute -bottom-3 left-1/2 -translate-x-1/2 md:left-[2%] md:translate-x-0 lg:left-[4%] z-10 w-[360px] sm:w-[440px] md:w-[500px] lg:w-[560px] h-[94%] max-h-[840px] cursor-pointer focus:outline-none bg-transparent border-0 p-0"
-        >
+        {/* レイヤー2：キャラクター立ち絵（表示枠は広く取り、クリック当たり判定はキャラ本体付近に限定） */}
+        <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 md:-left-[2%] md:translate-x-0 lg:left-[1%] z-10 w-[92vw] max-w-[660px] h-[96%] max-h-[880px] pointer-events-none twst-bottom-fade">
           <div
             style={{
               transform:
-                "translate(calc(var(--mx) * 20px), calc(var(--my) * 10px)) rotate(calc(var(--mx) * 1.8deg))",
+                "translate(calc(var(--mx) * 18px), calc(var(--my) * 8px)) rotate(calc(var(--mx) * 1.5deg))",
               transformOrigin: "bottom center",
               transition: "transform 0.25s ease-out",
             }}
@@ -571,6 +569,7 @@ export default function HomePage() {
                           alt=""
                           fill
                           priority
+                          unoptimized
                           className={`object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)] ${
                             expression === "normal" ? "visible" : "invisible"
                           }`}
@@ -581,6 +580,7 @@ export default function HomePage() {
                           alt=""
                           fill
                           priority
+                          unoptimized
                           className={`object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)] ${
                             expression === "smile" ? "visible" : "invisible"
                           }`}
@@ -603,17 +603,26 @@ export default function HomePage() {
               </div>
             </div>
           </div>
-        </button>
 
-        {/* レイヤー3：右側UI */}
-        <div className="relative z-20 h-full max-w-[1440px] mx-auto flex flex-col justify-end md:justify-center items-center md:items-end px-6 pb-8 md:px-10 lg:px-14 pointer-events-none">
+          {/* キャラクターの体部分だけをクリック対象にする透明ボタン（右側UIには一切被らない） */}
+          <button
+            type="button"
+            onClick={handleCharacterClick}
+            aria-label={`${currentCharacter.name}と会話する`}
+            title="クリックして会話する"
+            className="absolute inset-y-6 left-[18%] right-[22%] pointer-events-auto cursor-pointer focus:outline-none bg-transparent border-0 p-0"
+          />
+        </div>
+
+        {/* レイヤー3：右側UI（z-30で確実に最前面・クリック可能に配置） */}
+        <div className="relative z-30 h-full max-w-[1440px] mx-auto flex flex-col justify-end md:justify-center items-center md:items-end px-6 pb-8 md:px-10 lg:px-14 pointer-events-none">
           <div className="w-full md:w-[56%] lg:w-[54%] max-w-[640px] flex flex-col gap-6 md:gap-8 md:mt-12 pointer-events-auto">
             {/* 会話欄 */}
             <button
               type="button"
               onClick={handleCharacterClick}
               aria-label={`${currentCharacter.name}のセリフを次へ進める`}
-              className="relative self-center md:self-start w-full max-w-[420px] rounded-2xl bg-white/75 hover:bg-white/90 backdrop-blur-md border border-white/90 shadow-[0_8px_32px_rgba(30,58,110,0.16)] p-5 pt-6 cursor-pointer transition-colors duration-300 text-left"
+              className="relative self-center md:self-start w-full max-w-[420px] rounded-2xl bg-white/80 hover:bg-white/95 backdrop-blur-md border border-white shadow-[0_8px_32px_rgba(30,58,110,0.18)] p-5 pt-6 cursor-pointer transition-colors duration-300 text-left"
             >
               <div className="absolute -top-3.5 left-5 px-5 py-1 rounded-full bg-[#1E3A6E] text-white text-sm font-bold tracking-wider shadow-md">
                 {currentCharacter.name}
@@ -641,7 +650,7 @@ export default function HomePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
               <Link
                 href="/study"
-                className="group flex items-center gap-3.5 px-5 py-4 rounded-full bg-[#1E3A6E]/55 hover:bg-[#3B7BF6]/80 backdrop-blur-md border border-white/60 shadow-[0_8px_28px_rgba(30,58,110,0.22)] transition-all duration-300 hover:-translate-y-0.5"
+                className="group flex items-center gap-3.5 px-5 py-4 rounded-full bg-[#1E3A6E]/65 hover:bg-[#3B7BF6]/85 backdrop-blur-md border border-white/70 shadow-[0_8px_28px_rgba(30,58,110,0.24)] transition-all duration-300 hover:-translate-y-0.5"
               >
                 <div className="flex-shrink-0 w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center text-white group-hover:scale-105 transition-transform duration-300">
                   <svg
@@ -672,7 +681,7 @@ export default function HomePage() {
                 ref={characterListButtonRef}
                 type="button"
                 onClick={() => setIsCharacterModalOpen(true)}
-                className="group flex items-center gap-3.5 px-5 py-4 rounded-full bg-[#1E3A6E]/55 hover:bg-[#3B7BF6]/80 backdrop-blur-md border border-white/60 shadow-[0_8px_28px_rgba(30,58,110,0.22)] transition-all duration-300 hover:-translate-y-0.5 text-left cursor-pointer"
+                className="group flex items-center gap-3.5 px-5 py-4 rounded-full bg-[#1E3A6E]/65 hover:bg-[#3B7BF6]/85 backdrop-blur-md border border-white/70 shadow-[0_8px_28px_rgba(30,58,110,0.24)] transition-all duration-300 hover:-translate-y-0.5 text-left cursor-pointer"
               >
                 <div className="flex-shrink-0 w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center text-white group-hover:scale-105 transition-transform duration-300">
                   <svg

@@ -121,8 +121,6 @@ async function ClearContent({ params }: Props) {
     notFound();
   }
 
-  const hasNext = Boolean(data.nextHref && data.nextLabel);
-
   return (
     <QuestAccess>
       <div className="clear-page-wrapper">
@@ -177,7 +175,7 @@ async function ClearContent({ params }: Props) {
 
             {/* 下部ボタンエリア */}
             <div className="mx-auto flex w-full max-w-[920px] flex-1 flex-col items-center justify-start px-4 pt-3 pb-8 md:px-6">
-              {hasNext ? (
+              {data.nextHref && data.nextLabel ? (
                 <div className="flex w-full max-w-[680px] flex-col gap-3 sm:flex-row sm:gap-5">
                   <Link
                     href="/"
@@ -188,7 +186,7 @@ async function ClearContent({ params }: Props) {
                   </Link>
 
                   <Link
-                    href={data.nextHref!}
+                    href={data.nextHref}
                     className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#4e78e8] to-[#7ba1f7] px-6 py-3 text-base font-bold text-white shadow-[0_6px_18px_rgba(78,120,232,0.35)] transition hover:opacity-95"
                   >
                     <span>{data.nextLabel}</span>
@@ -202,7 +200,7 @@ async function ClearContent({ params }: Props) {
                     className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#4e78e8] to-[#7ba1f7] px-8 py-3 text-base font-bold text-white shadow-[0_6px_18px_rgba(78,120,232,0.35)] transition hover:opacity-95"
                   >
                     <span>ホームに戻る</span>
-                    <span></span>
+                    <span>＞</span>
                   </Link>
                 </div>
               )}

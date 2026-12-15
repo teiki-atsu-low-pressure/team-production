@@ -185,17 +185,7 @@ const CHARACTERS: Record<CharacterId, CharacterData> = {
 const BG_IMAGE_PATH = "/images/home.jpg";
 const STORAGE_KEY = "gitbuddy_favorite_character";
 const FAVORITE_EVENT = "gitbuddy:favorite-change";
-const PAUSE_CHARS = new Set([
-  "、",
-  "。",
-  "…",
-  "・",
-  "\n",
-  " ",
-  " ",
-  "！",
-  "？",
-]);
+const PAUSE_CHARS = new Set(["、", "。", "…", "・", "\n", " ", "！", "？"]);
 
 function subscribeFavorite(callback: () => void) {
   window.addEventListener("storage", callback);
@@ -304,14 +294,15 @@ export default function HomePage() {
 
   // 2. クリックして微笑んだあと、4.5秒後に通常顔へ戻す
   useEffect(() => {
-    if (expression !== "smile") return;
+    // 通常表情、または初期挨拶中は何もしない
+    if (expression !== "smile" || customDialogue === null) return;
 
     const resetTimer = setTimeout(() => {
       setExpression("normal");
     }, 4500);
 
     return () => clearTimeout(resetTimer);
-  }, [expression, clickIndex]);
+  }, [expression, clickIndex, customDialogue]);
 
   // 3. マウスカーソル追従パララックス
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {

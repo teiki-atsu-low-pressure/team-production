@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useClerk } from "@clerk/nextjs";
 import { Layout } from "@/components/Layout";
 
 type CharacterId = "ren" | "mina" | "aki" | "kai";
@@ -247,6 +248,7 @@ function CharacterAvatar({
 }
 
 export default function HomePage() {
+  const { signOut } = useClerk();
   const favoriteId = useSyncExternalStore(
     subscribeFavorite,
     getFavoriteSnapshot,
@@ -528,6 +530,29 @@ export default function HomePage() {
           )}
           <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#1E3A6E]/40 to-transparent" />
         </div>
+
+        {/* 右上：ログアウトボタン */}
+        <button
+          type="button"
+          onClick={() => signOut({ redirectUrl: "/login" })}
+          className="absolute top-4 right-4 md:top-6 md:right-8 z-40 flex items-center gap-2 px-4 py-2 rounded-full bg-[#1E3A6E]/60 hover:bg-[#1E3A6E]/85 backdrop-blur-md border border-white/60 text-white text-xs md:text-sm font-bold shadow-[0_4px_16px_rgba(30,58,110,0.2)] transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+          aria-label="ログアウト"
+        >
+          <svg
+            className="w-4 h-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+            />
+          </svg>
+          <span>ログアウト</span>
+        </button>
 
         {/* レイヤー2：キャラクター立ち絵（表示枠は広く取り、クリック当たり判定はキャラ本体付近に限定） */}
         <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 md:-left-[2%] md:translate-x-0 lg:left-[1%] z-10 w-[92vw] max-w-[660px] h-[96%] max-h-[880px] pointer-events-none twst-bottom-fade">

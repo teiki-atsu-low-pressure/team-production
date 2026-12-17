@@ -144,12 +144,36 @@ function StoryContent({
 
   const handleNext = useCallback(() => {
     if (isLogOpen) return;
+
     if (!isLastLine) {
       setCurrentIndex((prev) => prev + 1);
     } else {
-      router.push(`/quest/${storyId}`);
+      if (isEpilogue) {
+        router.push(`/quest/${storyId}`);
+        return;
+      }
+
+      // ストーリー終了時にクエストを開始済みとして保存
+      try {
+        const raw = window.localStorage.getItem("gitbuddy_started_quests");
+        const parsed = raw ? JSON.parse(raw) : [];
+        const startedIds = Array.isArray(parsed) ? parsed.map(String) : [];
+
+        const nextStarted = Array.from(new Set([...startedIds, storyId]));
+
+        window.localStorage.setItem(
+          "gitbuddy_started_quests",
+          JSON.stringify(nextStarted),
+        );
+
+        window.dispatchEvent(new Event("gitbuddy-storage-sync"));
+      } catch {
+        // 保存に失敗しても画面遷移は続行する
+      }
+
+      router.push(`/quest/${storyId}/play`);
     }
-  }, [isLogOpen, isLastLine, router, storyId]);
+  }, [isLogOpen, isLastLine, router, storyId, isEpilogue]);
 
   const handlePrev = useCallback(() => {
     if (isLogOpen) return;

@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { QuestAccess } from "@/app/quest/quest-access";
 import { Layout } from "@/components/Layout";
 
 type ClearData = {
@@ -122,93 +121,91 @@ async function ClearContent({ params }: Props) {
   }
 
   return (
-    <QuestAccess>
-      <div className="clear-page-wrapper">
-        {/* 左サイドバーのみ非表示にし、縦スクロールは自然に許可する */}
-        <style>{`
-          .clear-page-wrapper aside {
-            display: none !important;
-          }
-          .clear-page-wrapper main {
-            overflow-y: visible !important;
-          }
-        `}</style>
+    <div className="clear-page-wrapper">
+      {/* 左サイドバーのみ非表示にし、縦スクロールは自然に許可する */}
+      <style>{`
+        .clear-page-wrapper aside {
+          display: none !important;
+        }
+        .clear-page-wrapper main {
+          overflow-y: visible !important;
+        }
+      `}</style>
 
-        <Layout>
-          <div className="relative flex min-h-[calc(100vh-4rem)] flex-col bg-gradient-to-b from-[#dce8fc] via-[#eef4ff] to-[#e4edfc] font-sans text-[#1e3a8a]">
-            {/* 上部メインビジュアル＆メッセージエリア */}
-            <div
-              style={{ backgroundImage: `url('${data.imageUrl}')` }}
-              className="relative w-full bg-cover bg-[center_32%] bg-no-repeat pt-4 pb-4 md:pt-5 md:pb-5"
-            >
-              {/* 下端だけが背景色と自然に馴染むようにうっすらグラデーション */}
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#eef4ff] to-transparent" />
+      <Layout>
+        <div className="relative flex min-h-[calc(100vh-4rem)] flex-col bg-gradient-to-b from-[#dce8fc] via-[#eef4ff] to-[#e4edfc] font-sans text-[#1e3a8a]">
+          {/* 上部メインビジュアル＆メッセージエリア */}
+          <div
+            style={{ backgroundImage: `url('${data.imageUrl}')` }}
+            className="relative w-full bg-cover bg-[center_32%] bg-no-repeat pt-4 pb-4 md:pt-5 md:pb-5"
+          >
+            {/* 下端だけが背景色と自然に馴染むようにうっすらグラデーション */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#eef4ff] to-transparent" />
 
-              <div className="relative mx-auto flex w-full max-w-[920px] flex-col items-center px-4 text-center md:px-6">
-                <h1 className="mb-1.5 text-2xl font-extrabold tracking-wider text-[#3b66d4] drop-shadow-[0_2px_10px_rgba(255,255,255,0.95)] md:text-4xl">
-                  {data.isChapterClear
-                    ? "✨ チャプタークリア！ ✨"
-                    : "✨ クエストクリア！ ✨"}
-                </h1>
+            <div className="relative mx-auto flex w-full max-w-[920px] flex-col items-center px-4 text-center md:px-6">
+              <h1 className="mb-1.5 text-2xl font-extrabold tracking-wider text-[#3b66d4] drop-shadow-[0_2px_10px_rgba(255,255,255,0.95)] md:text-4xl">
+                {data.isChapterClear
+                  ? "✨ チャプタークリア！ ✨"
+                  : "✨ クエストクリア！ ✨"}
+              </h1>
 
-                <div className="inline-block rounded-full border border-white/95 bg-white/85 px-6 py-1 text-xs font-bold text-[#23439c] shadow-[0_2px_10px_rgba(30,58,138,0.08)] md:text-sm">
-                  {data.badgeTitle}
-                </div>
-
-                {/* キャラクターの顔が全員分しっかり見える高さに調整 */}
-                <div className="h-[195px] md:h-[250px]" />
-
-                {/* クリアメッセージカード */}
-                <section className="w-full rounded-[22px] border border-white/95 bg-white/90 px-6 py-4 shadow-[0_10px_30px_rgba(30,58,138,0.1)] backdrop-blur-md md:px-10 md:py-5">
-                  <h2 className="mb-1 flex items-center justify-center gap-2 text-lg font-extrabold text-[#1e3a8a] md:text-2xl">
-                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#5c85ee] text-xs font-bold text-white shadow-sm">
-                      ✓
-                    </span>
-                    {data.heading}
-                  </h2>
-                  <p className="text-xs font-medium text-[#4a65a8] md:text-sm">
-                    {data.message}
-                  </p>
-                </section>
+              <div className="inline-block rounded-full border border-white/95 bg-white/85 px-6 py-1 text-xs font-bold text-[#23439c] shadow-[0_2px_10px_rgba(30,58,138,0.08)] md:text-sm">
+                {data.badgeTitle}
               </div>
-            </div>
 
-            {/* 下部ボタンエリア */}
-            <div className="mx-auto flex w-full max-w-[920px] flex-1 flex-col items-center justify-start px-4 pt-3 pb-8 md:px-6">
-              {data.nextHref && data.nextLabel ? (
-                <div className="flex w-full max-w-[680px] flex-col gap-3 sm:flex-row sm:gap-5">
-                  <Link
-                    href="/"
-                    className="flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-[#7ba1f7] bg-white/95 px-6 py-3 text-base font-bold text-[#2b50b5] shadow-[0_4px_14px_rgba(30,58,138,0.08)] transition hover:bg-[#f0f5ff]"
-                  >
-                    <span>＜</span>
-                    <span>ホームに戻る</span>
-                  </Link>
+              {/* キャラクターの顔が全員分しっかり見える高さに調整 */}
+              <div className="h-[195px] md:h-[250px]" />
 
-                  <Link
-                    href={data.nextHref}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#4e78e8] to-[#7ba1f7] px-6 py-3 text-base font-bold text-white shadow-[0_6px_18px_rgba(78,120,232,0.35)] transition hover:opacity-95"
-                  >
-                    <span>{data.nextLabel}</span>
-                    <span>＞</span>
-                  </Link>
-                </div>
-              ) : (
-                <div className="flex w-full max-w-[360px] justify-center">
-                  <Link
-                    href="/"
-                    className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#4e78e8] to-[#7ba1f7] px-8 py-3 text-base font-bold text-white shadow-[0_6px_18px_rgba(78,120,232,0.35)] transition hover:opacity-95"
-                  >
-                    <span>ホームに戻る</span>
-                    <span>＞</span>
-                  </Link>
-                </div>
-              )}
+              {/* クリアメッセージカード */}
+              <section className="w-full rounded-[22px] border border-white/95 bg-white/90 px-6 py-4 shadow-[0_10px_30px_rgba(30,58,138,0.1)] backdrop-blur-md md:px-10 md:py-5">
+                <h2 className="mb-1 flex items-center justify-center gap-2 text-lg font-extrabold text-[#1e3a8a] md:text-2xl">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#5c85ee] text-xs font-bold text-white shadow-sm">
+                    ✓
+                  </span>
+                  {data.heading}
+                </h2>
+                <p className="text-xs font-medium text-[#4a65a8] md:text-sm">
+                  {data.message}
+                </p>
+              </section>
             </div>
           </div>
-        </Layout>
-      </div>
-    </QuestAccess>
+
+          {/* 下部ボタンエリア */}
+          <div className="mx-auto flex w-full max-w-[920px] flex-1 flex-col items-center justify-start px-4 pt-3 pb-8 md:px-6">
+            {data.nextHref && data.nextLabel ? (
+              <div className="flex w-full max-w-[680px] flex-col gap-3 sm:flex-row sm:gap-5">
+                <Link
+                  href="/"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-[#7ba1f7] bg-white/95 px-6 py-3 text-base font-bold text-[#2b50b5] shadow-[0_4px_14px_rgba(30,58,138,0.08)] transition hover:bg-[#f0f5ff]"
+                >
+                  <span>＜</span>
+                  <span>ホームに戻る</span>
+                </Link>
+
+                <Link
+                  href={data.nextHref}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#4e78e8] to-[#7ba1f7] px-6 py-3 text-base font-bold text-white shadow-[0_6px_18px_rgba(78,120,232,0.35)] transition hover:opacity-95"
+                >
+                  <span>{data.nextLabel}</span>
+                  <span>＞</span>
+                </Link>
+              </div>
+            ) : (
+              <div className="flex w-full max-w-[360px] justify-center">
+                <Link
+                  href="/"
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#4e78e8] to-[#7ba1f7] px-8 py-3 text-base font-bold text-white shadow-[0_6px_18px_rgba(78,120,232,0.35)] transition hover:opacity-95"
+                >
+                  <span>ホームに戻る</span>
+                  <span>＞</span>
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      </Layout>
+    </div>
   );
 }
 

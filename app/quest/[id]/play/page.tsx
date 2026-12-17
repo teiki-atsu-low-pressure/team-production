@@ -620,9 +620,8 @@ function QuestPlayContent({ questId }: { questId: string }) {
   const questLabel = `Quest ${String(episodeNumber).padStart(2, "0")}`;
   const quest = QUEST_MASTER[questId];
 
-  // 第1章は実際の練習用リポジトリを生成する。
-  // 第2章・第3章はモックを使用する。
-  const USE_MOCK_REPO_API = !["1", "2", "3"].includes(questId);
+  // 全3章で実際の練習用リポジトリを生成する。
+  const USE_MOCK_REPO_API = false;
 
   // クエストの達成判定は疑似ターミナルの操作結果を使用する。
   const USE_MOCK_QUEST_CHECK_API = true;
@@ -800,6 +799,16 @@ ${quest.description}`;
     ]);
 
     const savedProgress = loadQuestProgress(questId);
+
+    // 旧デモモードのリポジトリ情報は復元しない。
+    // エディターやミッションの進捗は維持する。
+    if (
+      savedProgress?.repoInfo &&
+      savedProgress.repoInfo.owner === "gitbuddy-user" &&
+      /^gitbuddy-quest-0[1-9]$/.test(savedProgress.repoInfo.repo)
+    ) {
+      savedProgress.repoInfo = null;
+    }
 
     if (savedProgress) {
       if (savedProgress.repoInfo !== undefined) {
@@ -2153,7 +2162,13 @@ ${quest.description}`;
       if (!isMountedRef.current) return;
 
       if (!res.ok) {
-        throw new Error("リポジトリの自動生成に失敗しました");
+        const errData = await res.json().catch(() => null);
+
+        throw new Error(
+          typeof errData?.error === "string" && errData.error.trim()
+            ? errData.error
+            : "リポジトリの自動生成に失敗しました",
+        );
       }
 
       const data = await res.json();

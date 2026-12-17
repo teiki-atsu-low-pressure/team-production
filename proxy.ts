@@ -1,14 +1,19 @@
-import { clerkMiddleware } from "@clerk/nextjs/server";
+import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+
+// ログインが必要な画面
+const isProtectedRoute = createRouteMatcher(["/quest(.*)", "/connect(.*)"]);
 
 export default clerkMiddleware(async (auth, req) => {
   const { userId } = await auth();
   const pathname = req.nextUrl.pathname;
 
-  if (!userId && pathname === "/") {
+  // 未ログインの場合はログイン画面へ移動
+  if (!userId && (pathname === "/" || isProtectedRoute(req))) {
     return NextResponse.redirect(new URL("/login", req.url));
   }
 
+  // ログイン済みの場合はホーム画面へ移動
   if (userId && pathname === "/login") {
     return NextResponse.redirect(new URL("/", req.url));
   }

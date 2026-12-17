@@ -1050,7 +1050,10 @@ ${quest.description}`;
         "gitbuddy_completed_quests",
         JSON.stringify(next),
       );
+
+      window.dispatchEvent(new Event("gitbuddy-storage-sync"));
     } catch (error) {
+      window.dispatchEvent(new Event("gitbuddy-storage-sync"));
       console.error("クリア情報の保存に失敗しました:", error);
       const storageError = new Error("クリア情報の保存に失敗しました。");
       storageError.name = "QuestStorageError";

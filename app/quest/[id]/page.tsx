@@ -398,20 +398,6 @@ export default function QuestListPage() {
     getServerSnapshot,
   );
 
-  // クリック時に「開始済み」として即時記録するヘルパー
-  const handleQuestClick = (questId: string) => {
-    try {
-      const nextStarted = Array.from(new Set([...startedIds, questId]));
-      window.localStorage.setItem(
-        STARTED_QUESTS_STORAGE_KEY,
-        JSON.stringify(nextStarted),
-      );
-      window.dispatchEvent(new Event(STORAGE_SYNC_EVENT));
-    } catch {
-      // 保存失敗時は遷移のみ続行
-    }
-  };
-
   // 全9話をフラット化して「次に挑戦すべきクエスト（未クリアの最初）」を特定
   const allQuests = CHAPTERS.flatMap((chapter) => chapter.quests);
   const nextQuestId =
@@ -486,8 +472,7 @@ export default function QuestListPage() {
                     return (
                       <Link
                         key={quest.id}
-                        href={`/quest/${quest.id}/play`}
-                        onClick={() => handleQuestClick(quest.id)}
+                        href={`/quest/${quest.id}/${isInProgress ? "play" : "story"}`}
                         title={`達成ゴール：${quest.goal}`}
                         className={`relative overflow-hidden rounded-[18px] p-4 flex flex-col justify-between min-h-[144px] transition-all duration-200 hover:-translate-y-0.5 group ${
                           isHighlighted

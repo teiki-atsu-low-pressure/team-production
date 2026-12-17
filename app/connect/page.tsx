@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { isGitHubConnected } from "@/lib/github-connection-status";
+import GitHubConnectButton from "./GitHubConnectButton";
 
 export default function ConnectPage() {
   return (
@@ -143,30 +144,12 @@ async function AuthenticatedConnectPage() {
 
           {/* 連携ボタンカード */}
           <div className="w-full rounded-3xl bg-white/[0.88] px-3 pb-3 pt-4 shadow-[0_8px_24px_rgba(15,23,42,0.12),0_0_0_1px_rgba(255,255,255,0.9)] backdrop-blur-md sm:px-6 sm:pb-3 sm:pt-[18px]">
-            <a
-              href="/api/github/authorize"
-              className="mx-auto flex h-[52px] w-full max-w-[440px] cursor-pointer items-center justify-center gap-3 rounded-full bg-gradient-to-r from-green-600 to-gray-800 text-[1.05rem] font-extrabold tracking-[0.03em] text-white no-underline shadow-[0_6px_16px_rgba(21,128,61,0.3),inset_0_2px_1px_rgba(255,255,255,0.25)] transition duration-150 ease-in-out hover:-translate-y-0.5 hover:shadow-[0_10px_22px_rgba(21,128,61,0.4)] active:translate-y-0 sm:h-[58px] sm:text-[1.25rem]"
-            >
-              <svg
-                width="26"
-                height="26"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-              </svg>
-
-              <span>GitHubと連携する</span>
-            </a>
+            <GitHubConnectButton />
 
             <p className="mb-0 mt-2.5 text-[0.65rem] font-bold text-slate-700 sm:text-[0.78rem]">
-              ※外部サイト（GitHub）へ遷移します。連携は GitHub
-              の設定画面から解除できます
+              ※別ウィンドウでGitHubの認証を行います。
+              連携完了後、自動でホーム画面へ移動します。
+              連携はGitHubの設定画面から解除できます。
             </p>
           </div>
         </section>

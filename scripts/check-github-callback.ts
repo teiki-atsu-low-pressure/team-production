@@ -10,11 +10,13 @@ type Dependencies = Parameters<typeof handleGitHubCallback>[1];
 const USER_ID = "test-user";
 const GITHUB_USER_ID = 123456;
 const INSTALLATION_ID = 654321;
+const INSTALL_URL = "https://github.com/apps/gitbuddy-team/installations/new";
 
 //テスト用の認証情報
 const STATE = "test-state";
 const CODE = "test-code";
 const CODE_VERIFIER = "test-code-verifier";
+const ATTEMPT_ID = "12345678-1234-4123-8123-123456789abc";
 
 //テスト用のトークン
 const TOKEN: GitHubUserToken = {
@@ -29,6 +31,7 @@ const COOKIE_NAMES = [
   "github_oauth_state",
   "github_oauth_verifier",
   "github_oauth_user_id",
+  "github_oauth_attempt_id",
 ];
 
 //テスト用のリクエストを作成
@@ -38,6 +41,7 @@ function createRequest(
     `github_oauth_state=${STATE}`,
     `github_oauth_verifier=${CODE_VERIFIER}`,
     `github_oauth_user_id=${USER_ID}`,
+    `github_oauth_attempt_id=${ATTEMPT_ID}`,
   ].join("; "),
 ): NextRequest {
   return new NextRequest(`http://localhost:3000/api/github/callback?${query}`, {
@@ -63,6 +67,22 @@ function createDependencies(overrides: Partial<Dependencies> = {}) {
     }
   }
   const defaults: Dependencies = {
+    //認証情報の一時保存を再現
+    savePendingGitHubConnection: async (
+      userId,
+      githubUserId,
+      token,
+      attemptId,
+    ) => {
+      verify(() => {
+        assert.equal(userId, USER_ID);
+        assert.equal(githubUserId, GITHUB_USER_ID);
+        assert.deepEqual(token, TOKEN);
+        assert.equal(attemptId, ATTEMPT_ID);
+      });
+    },
+    //インストール画面のURLを再現
+    getGitHubInstallUrl: () => INSTALL_URL,
     //Clerkのログイン情報を再現
     auth: async () => ({
       userId: USER_ID,
@@ -105,33 +125,19 @@ function createDependencies(overrides: Partial<Dependencies> = {}) {
       });
       return INSTALLATION_ID;
     },
-    //連携情報の一括保存を再現
-    saveGitHubConnection: async (
+    //正式なGitHub連携情報の保存を再現
+    completePendingGitHubConnection: async (
       userId,
-      githubUserId,
+      attemptId,
       installationId,
-      token,
     ) => {
       verify(() => {
         assert.equal(userId, USER_ID);
-        assert.equal(githubUserId, GITHUB_USER_ID);
+        assert.equal(attemptId, ATTEMPT_ID);
         assert.equal(installationId, INSTALLATION_ID);
-        assert.deepEqual(token, TOKEN);
       });
-    },
-    //再連携情報の一括更新を再現
-    relinkGitHubConnection: async (
-      userId,
-      githubUserId,
-      installationId,
-      token,
-    ) => {
-      verify(() => {
-        assert.equal(userId, USER_ID);
-        assert.equal(githubUserId, GITHUB_USER_ID);
-        assert.equal(installationId, INSTALLATION_ID);
-        assert.deepEqual(token, TOKEN);
-      });
+
+      return true;
     },
   };
   const functions = {
@@ -140,6 +146,25 @@ function createDependencies(overrides: Partial<Dependencies> = {}) {
   };
   //外部関数の呼び出し順序を記録
   const dependencies: Dependencies = {
+    savePendingGitHubConnection: async (
+      userId,
+      githubUserId,
+      token,
+      attemptId,
+    ) => {
+      calls.push("savePendingGitHubConnection");
+
+      await functions.savePendingGitHubConnection(
+        userId,
+        githubUserId,
+        token,
+        attemptId,
+      );
+    },
+    getGitHubInstallUrl: () => {
+      calls.push("getGitHubInstallUrl");
+      return functions.getGitHubInstallUrl();
+    },
     auth: async () => {
       calls.push("auth");
       return functions.auth();
@@ -161,13 +186,9 @@ function createDependencies(overrides: Partial<Dependencies> = {}) {
       calls.push("findUserInstallationId");
       return functions.findUserInstallationId(...args);
     },
-    saveGitHubConnection: async (...args) => {
-      calls.push("saveGitHubConnection");
-      return functions.saveGitHubConnection(...args);
-    },
-    relinkGitHubConnection: async (...args) => {
-      calls.push("relinkGitHubConnection");
-      return functions.relinkGitHubConnection(...args);
+    completePendingGitHubConnection: async (...args) => {
+      calls.push("completePendingGitHubConnection");
+      return functions.completePendingGitHubConnection(...args);
     },
   };
   return {
@@ -225,6 +246,36 @@ async function testError(
   assert.deepEqual(calls, expectedCalls);
 
   //外部関数に正しい引数が渡されたか確認
+  assert.deepEqual(argumentErrors, []);
+
+  console.log(`OK: ${name}`);
+}
+//GitHub Appのインストール画面への遷移を確認
+async function testInstallRedirect(
+  name: string,
+  overrides: Partial<Dependencies>,
+) {
+  const { dependencies, calls, argumentErrors } = createDependencies(overrides);
+
+  const response = await handleGitHubCallback(createRequest(), dependencies);
+
+  //インストール画面へのリダイレクトを確認
+  assert.equal(response.status, 307);
+  assert.equal(response.headers.get("location"), INSTALL_URL);
+
+  //連携情報の保存・更新が実行されていないことを確認
+  assert.deepEqual(calls, [
+    "auth",
+    "getLinkedGitHubUserId",
+    "exchangeGitHubCode",
+    "fetch",
+    "findUserInstallationId",
+    "savePendingGitHubConnection",
+    "getGitHubInstallUrl",
+  ]);
+
+  //認証用Cookieの削除を確認
+  checkCookies(response);
   assert.deepEqual(argumentErrors, []);
 
   console.log(`OK: ${name}`);
@@ -356,21 +407,11 @@ async function main(): Promise<void> {
     ["auth", "getLinkedGitHubUserId", "exchangeGitHubCode", "fetch"],
   );
   //12.Installation IDが見つからない
-  await testError(
-    "Installation IDが存在しない場合は保存しない",
-    createRequest(),
+  await testInstallRedirect(
+    "Installation IDが存在しない場合は一時保存してインストール画面へ移動する",
     {
       findUserInstallationId: async () => null,
     },
-    403,
-    "利用可能なGitHub Appのインストールが見つかりません",
-    [
-      "auth",
-      "getLinkedGitHubUserId",
-      "exchangeGitHubCode",
-      "fetch",
-      "findUserInstallationId",
-    ],
   );
   //13.Installation情報の取得失敗
   await testError(
@@ -396,7 +437,7 @@ async function main(): Promise<void> {
     "一括保存失敗時は画面遷移しない",
     createRequest(),
     {
-      saveGitHubConnection: async () => {
+      completePendingGitHubConnection: async () => {
         throw new Error("一括保存失敗");
       },
     },
@@ -408,7 +449,8 @@ async function main(): Promise<void> {
       "exchangeGitHubCode",
       "fetch",
       "findUserInstallationId",
-      "saveGitHubConnection",
+      "savePendingGitHubConnection",
+      "completePendingGitHubConnection",
     ],
   );
   //15.正常なGitHub連携
@@ -427,7 +469,8 @@ async function main(): Promise<void> {
     "exchangeGitHubCode",
     "fetch",
     "findUserInstallationId",
-    "saveGitHubConnection",
+    "savePendingGitHubConnection",
+    "completePendingGitHubConnection",
   ]);
   //外部関数に正しい引数が渡されたか確認
   assert.deepEqual(argumentErrors, []);
@@ -455,7 +498,8 @@ async function main(): Promise<void> {
     "exchangeGitHubCode",
     "fetch",
     "findUserInstallationId",
-    "relinkGitHubConnection",
+    "savePendingGitHubConnection",
+    "completePendingGitHubConnection",
   ]);
 
   assert.deepEqual(relink.argumentErrors, []);
@@ -466,22 +510,12 @@ async function main(): Promise<void> {
   console.log("OK: 再連携成功時も認証用Cookieが削除される");
 
   //19.再連携時にInstallation IDが見つからない
-  await testError(
-    "再連携時にInstallation IDが存在しない場合は更新しない",
-    createRequest(),
+  await testInstallRedirect(
+    "再連携時にInstallation IDが存在しない場合は一時保存してインストール画面へ移動する",
     {
       getLinkedGitHubUserId: async () => GITHUB_USER_ID,
       findUserInstallationId: async () => null,
     },
-    403,
-    "利用可能なGitHub Appのインストールが見つかりません",
-    [
-      "auth",
-      "getLinkedGitHubUserId",
-      "exchangeGitHubCode",
-      "fetch",
-      "findUserInstallationId",
-    ],
   );
   //20.再連携情報の一括更新失敗
   await testError(
@@ -489,7 +523,7 @@ async function main(): Promise<void> {
     createRequest(),
     {
       getLinkedGitHubUserId: async () => GITHUB_USER_ID,
-      relinkGitHubConnection: async () => {
+      completePendingGitHubConnection: async () => {
         throw new Error("一括更新失敗");
       },
     },
@@ -501,7 +535,8 @@ async function main(): Promise<void> {
       "exchangeGitHubCode",
       "fetch",
       "findUserInstallationId",
-      "relinkGitHubConnection",
+      "savePendingGitHubConnection",
+      "completePendingGitHubConnection",
     ],
   );
 
@@ -517,6 +552,48 @@ async function main(): Promise<void> {
     500,
     "GitHub連携に失敗しました",
     ["auth", "getLinkedGitHubUserId"],
+  );
+
+  //22.認証情報の一時保存失敗
+  await testError(
+    "認証情報の一時保存に失敗した場合は画面遷移しない",
+    createRequest(),
+    {
+      findUserInstallationId: async () => null,
+      savePendingGitHubConnection: async () => {
+        throw new Error("一時保存失敗");
+      },
+    },
+    500,
+    "GitHub連携に失敗しました",
+    [
+      "auth",
+      "getLinkedGitHubUserId",
+      "exchangeGitHubCode",
+      "fetch",
+      "findUserInstallationId",
+      "savePendingGitHubConnection",
+    ],
+  );
+
+  //23.認証試行が無効または期限切れの場合
+  await testError(
+    "無効な認証試行では正式な連携を完了しない",
+    createRequest(),
+    {
+      completePendingGitHubConnection: async () => false,
+    },
+    409,
+    "認証試行が無効または期限切れです",
+    [
+      "auth",
+      "getLinkedGitHubUserId",
+      "exchangeGitHubCode",
+      "fetch",
+      "findUserInstallationId",
+      "savePendingGitHubConnection",
+      "completePendingGitHubConnection",
+    ],
   );
 
   console.log("すべてOK。GitHubコールバックの動作確認に成功しました");

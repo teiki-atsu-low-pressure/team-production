@@ -11,6 +11,14 @@ type GitHubUser = {
 //コールバック処理で使用する外部関数テスト時にはモック関数を渡す
 type GitHubCallbackDependencies = {
   auth: () => Promise<{ userId: string | null }>;
+  getGitHubInstallUrl: () => string;
+
+  savePendingGitHubConnection: (
+    userId: string,
+    githubUserId: number,
+    token: GitHubUserToken,
+    attemptId: string,
+  ) => Promise<void>;
 
   getLinkedGitHubUserId: (userId: string) => Promise<number | null>;
   exchangeGitHubCode: (
@@ -21,18 +29,11 @@ type GitHubCallbackDependencies = {
     accessToken: string,
     githubUserId: number,
   ) => Promise<number | null>;
-  saveGitHubConnection: (
+  completePendingGitHubConnection: (
     userId: string,
-    githubUserId: number,
+    attemptId: string,
     installationId: number,
-    token: GitHubUserToken,
-  ) => Promise<void>;
-  relinkGitHubConnection: (
-    userId: string,
-    githubUserId: number,
-    installationId: number,
-    token: GitHubUserToken,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   fetch: typeof fetch;
 };
 
@@ -48,6 +49,8 @@ function clearOAuthCookies(response: NextResponse) {
   response.cookies.set("github_oauth_state", "", cookieOptions);
   response.cookies.set("github_oauth_verifier", "", cookieOptions);
   response.cookies.set("github_oauth_user_id", "", cookieOptions);
+
+  response.cookies.set("github_oauth_attempt_id", "", cookieOptions);
 
   return response;
 }
@@ -79,8 +82,18 @@ export async function handleGitHubCallback(
     const codeVerifier = request.cookies.get("github_oauth_verifier")?.value;
     const savedUserId = request.cookies.get("github_oauth_user_id")?.value;
 
+    //認証試行IDを取得する
+    const attemptId = request.cookies.get("github_oauth_attempt_id")?.value;
+
     //必要な情報が存在するか確認
-    if (!code || !state || !savedState || !codeVerifier || !savedUserId) {
+    if (
+      !code ||
+      !state ||
+      !savedState ||
+      !codeVerifier ||
+      !savedUserId ||
+      !attemptId
+    ) {
       return errorResponse("認証に必要な情報がありません", 400);
     }
     //stateの一致を確認
@@ -134,30 +147,30 @@ export async function handleGitHubCallback(
       token.accessToken,
       githubUser.id,
     );
-    //本人のアカウントにGitHub Appがインストールされているか確認
+    //現在の認証試行に認証情報を一時保存する
+    await dependencies.savePendingGitHubConnection(
+      userId,
+      githubUser.id,
+      token,
+      attemptId,
+    );
+
+    //GitHub Appが未インストールの場合
     if (installationId === null) {
-      return errorResponse(
-        "利用可能なGitHub Appのインストールが見つかりません",
-        403,
+      return clearOAuthCookies(
+        NextResponse.redirect(dependencies.getGitHubInstallUrl()),
       );
     }
-    //新規連携と再連携の処理を分ける
-    if (existingGitHubUserId === null) {
-      //Installation ID と暗号化したトークンを一括保存
-      await dependencies.saveGitHubConnection(
-        userId,
-        githubUser.id,
-        installationId,
-        token,
-      );
-    } else {
-      //Installation IDと暗号化したトークンを一括更新
-      await dependencies.relinkGitHubConnection(
-        userId,
-        githubUser.id,
-        installationId,
-        token,
-      );
+
+    //インストール済みの場合は正式な連携情報を保存する
+    const completed = await dependencies.completePendingGitHubConnection(
+      userId,
+      attemptId,
+      installationId,
+    );
+
+    if (!completed) {
+      return errorResponse("認証試行が無効または期限切れです", 409);
     }
 
     // 認証完了後にホーム画面へ移動

@@ -631,9 +631,12 @@ export default function HomePage() {
                       ) : (
                         <div className="w-full h-full flex items-end justify-center pb-12">
                           <div className="px-6 py-4 rounded-2xl bg-white/85 backdrop-blur-md border border-white text-[#1E3A6E] text-sm font-bold shadow-lg text-center">
-                            <p>{currentCharacter.name} の通常立ち絵（準備中）</p>
+                            <p>
+                              {currentCharacter.name} の通常立ち絵（準備中）
+                            </p>
                             <p className="text-xs font-normal text-slate-500 mt-1">
-                              {currentCharacter.images.normal} を配置すると表示されます
+                              {currentCharacter.images.normal}{" "}
+                              を配置すると表示されます
                             </p>
                           </div>
                         </div>
@@ -651,9 +654,12 @@ export default function HomePage() {
                     ) : (
                       <div className="w-full h-full flex items-end justify-center pb-12">
                         <div className="px-6 py-4 rounded-2xl bg-white/85 backdrop-blur-md border border-white text-[#1E3A6E] text-sm font-bold shadow-lg text-center">
-                          <p>{currentCharacter.name} の笑顔の立ち絵（準備中）</p>
+                          <p>
+                            {currentCharacter.name} の笑顔の立ち絵（準備中）
+                          </p>
                           <p className="text-xs font-normal text-slate-500 mt-1">
-                            {currentCharacter.images.smile} を配置すると表示されます
+                            {currentCharacter.images.smile}{" "}
+                            を配置すると表示されます
                           </p>
                         </div>
                       </div>

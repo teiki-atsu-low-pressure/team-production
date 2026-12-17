@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "@/components/Layout";
+import LoadingScreen from "@/components/LoadingScreen";
 
 type IconProps = { className?: string };
 
@@ -404,7 +405,7 @@ export default function QuestListPage() {
     allQuests.find((q) => !completedIds.includes(q.id))?.id ?? null;
 
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#edf3fe]" />}>
+    <Suspense fallback={<LoadingScreen />}>
       <Layout>
         <div className="max-w-[1200px] mx-auto space-y-5 text-[#1e3a8a]">
           <section className="relative h-[168px] rounded-[24px] overflow-hidden border border-white/90 shadow-[0_6px_24px_rgba(30,58,138,0.07)] bg-gradient-to-r from-[#e3ecfd] via-[#ecf2fe] to-[#d7e5fc] group">

@@ -6,6 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "../../../../components/Layout";
 import type { QuestCheckResult } from "@/lib/quest-check";
+import LoadingScreen from "@/components/LoadingScreen";
 
 // ★ バックエンドのAPIが完成して繋ぐときは false に変更してください
 const USE_MOCK_API = true;
@@ -592,13 +593,7 @@ const QUEST_MASTER: Record<string, QuestMasterItem> = {
 };
 export default function QuestPlayPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#e6f0ff] flex items-center justify-center text-blue-700 font-bold">
-          クエスト画面を読み込み中...
-        </div>
-      }
-    >
+    <Suspense fallback={<LoadingScreen />}>
       <QuestPlayRoute />
     </Suspense>
   );

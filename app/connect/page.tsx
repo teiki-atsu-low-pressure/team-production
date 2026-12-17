@@ -4,10 +4,11 @@ import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { isGitHubConnected } from "@/lib/github-connection-status";
+import LoadingScreen from "@/components/LoadingScreen";
 
 export default function ConnectPage() {
   return (
-    <Suspense fallback={<p>ログイン状態を確認中…</p>}>
+    <Suspense fallback={<LoadingScreen />}>
       <AuthenticatedConnectPage />
     </Suspense>
   );

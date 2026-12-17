@@ -143,6 +143,12 @@ export default function GitHubConnectButton() {
         !controller.signal.aborted &&
         Date.now() - startedAt < TIMEOUT_MS
       ) {
+        //待機中に認証用ウィンドウが閉じられた場合
+        if (popup.closed) {
+          await cancelConnection();
+          return;
+        }
+
         try {
           const response = await fetch(
             `/api/github/install-status?attemptId=${encodeURIComponent(attemptId)}`,

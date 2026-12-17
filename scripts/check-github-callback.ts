@@ -215,19 +215,29 @@ async function checkError(
   response: NextResponse,
   status: number,
   message: string,
+  shouldClearCookies = true,
 ) {
   assert.equal(response.status, status);
+
   const body = await response.json();
+
   assert.deepEqual(body, {
     error: message,
   });
 
   //エラー時に画面遷移しないことを確認
   assert.equal(response.headers.get("location"), null);
-  //エラー時も認証用のcookieを削除する
-  checkCookies(response);
-}
-//異常系のテストを実行
+
+  if (shouldClearCookies) {
+    checkCookies(response);
+  } else {
+    for (const name of COOKIE_NAMES) {
+      assert.equal(response.cookies.get(name), undefined);
+    }
+
+    assert.equal(response.headers.get("set-cookie"), null);
+  }
+} //異常系のテストを実行
 async function testError(
   name: string,
   request: NextRequest,
@@ -235,12 +245,13 @@ async function testError(
   status: number,
   message: string,
   expectedCalls: string[],
+  shouldClearCookies = true,
 ) {
   const { dependencies, calls, argumentErrors } = createDependencies(overrides);
 
   const response = await handleGitHubCallback(request, dependencies);
 
-  await checkError(response, status, message);
+  await checkError(response, status, message, shouldClearCookies);
 
   //外部関数の呼び出し順序を確認
   assert.deepEqual(calls, expectedCalls);
@@ -293,16 +304,68 @@ async function main(): Promise<void> {
     401,
     "ログインが必要です",
     ["auth"],
+    false,
   );
+
   //2.GitHub認証のキャンセル
   await testError(
-    "GitHub認証のキャンセルを検出する",
-    createRequest("error=access_denied"),
+    "正当なGitHub認証のキャンセルを検出する",
+    createRequest(`error=access_denied&state=${STATE}`),
     {},
     400,
     "GitHub認証がキャンセルされました",
     ["auth"],
+    true,
   );
+
+  //2-1.キャンセル時のstate不足
+  await testError(
+    "stateがないキャンセルではCookieを削除しない",
+    createRequest("error=access_denied"),
+    {},
+    400,
+    "認証に必要な情報がありません",
+    ["auth"],
+    false,
+  );
+
+  //2-2.キャンセル時のstate不一致
+  await testError(
+    "stateが一致しないキャンセルではCookieを削除しない",
+    createRequest("error=access_denied&state=invalid-state"),
+    {},
+    400,
+    "認証情報が一致しません",
+    ["auth"],
+    false,
+  );
+
+  //2-3.キャンセル時のCookie不足
+  await testError(
+    "保存されたstateがないキャンセルではCookieを削除しない",
+    createRequest(`error=access_denied&state=${STATE}`, ""),
+    {},
+    400,
+    "認証に必要な情報がありません",
+    ["auth"],
+    false,
+  );
+
+  //2-4.キャンセル時のユーザーID不一致
+  await testError(
+    "ユーザーIDが異なるキャンセルではCookieを削除しない",
+    createRequest(`error=access_denied&state=${STATE}`),
+    {
+      auth: async () => ({
+        userId: "different-user",
+      }),
+    },
+    403,
+    "ユーザー情報が一致しません",
+    ["auth"],
+    false,
+  );
+
   //3.認証情報の不足
   await testError(
     "認可コードの不足を検出する",
@@ -312,6 +375,7 @@ async function main(): Promise<void> {
     "認証に必要な情報がありません",
     ["auth"],
   );
+
   //4.Cookieの不足
   await testError(
     "認証用Cookieの不足を検出する",
@@ -320,7 +384,9 @@ async function main(): Promise<void> {
     400,
     "認証に必要な情報がありません",
     ["auth"],
+    false,
   );
+
   //5.stateの不一致
   await testError(
     "stateの不一致を検出する",
@@ -329,7 +395,9 @@ async function main(): Promise<void> {
     400,
     "認証情報が一致しません",
     ["auth"],
+    false,
   );
+
   //6.ユーザーIDの不一致
   await testError(
     "ユーザーIDの不一致を検出する",
@@ -342,7 +410,9 @@ async function main(): Promise<void> {
     403,
     "ユーザー情報が一致しません",
     ["auth"],
+    false,
   );
+
   //7.異なるGitHubアカウントへの再連携
   await testError(
     "異なるGitHubアカウントへの再連携を拒否する",

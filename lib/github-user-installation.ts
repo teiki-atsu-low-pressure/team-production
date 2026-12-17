@@ -62,7 +62,10 @@ export async function findUserInstallationId(
       signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) {
-      throw new Error("GitHub Appのインストール情報の取得に失敗しました");
+      throw Object.assign(
+        new Error("GitHub Appのインストール情報の取得に失敗しました"),
+        { status: response.status },
+      );
     }
     const data = (await response.json()) as GitHubInstallationResponse;
 

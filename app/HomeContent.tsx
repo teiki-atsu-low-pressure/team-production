@@ -263,11 +263,18 @@ export default function HomePage() {
 }
 
 function HomePageContent({ userId }: { userId: string }) {
-  const favoriteId = useSyncExternalStore(
+  const savedFavoriteId = useSyncExternalStore(
     subscribeFavorite,
     () => getFavoriteSnapshot(userId),
     getFavoriteServerSnapshot,
   );
+
+  // localStorageへの保存に失敗した場合の選択状態
+  const [temporaryFavoriteId, setTemporaryFavoriteId] =
+    useState<CharacterId | null>(null);
+
+  // 保存できなかった場合はページ内の選択状態を優先する
+  const favoriteId = temporaryFavoriteId ?? savedFavoriteId;
 
   const currentCharacter = CHARACTERS[favoriteId];
 
@@ -416,12 +423,18 @@ function HomePageContent({ userId }: { userId: string }) {
   // お気に入りキャラクター変更処理
   const handleSelectFavorite = (id: CharacterId) => {
     try {
+      // ユーザーごとのお気に入りキャラクターを保存
       window.localStorage.setItem(getUserStorageKey(userId, STORAGE_KEY), id);
-    } catch {
-      // 保存できなくてもページ内では選択状態を維持する
-    }
 
-    window.dispatchEvent(new Event(FAVORITE_EVENT));
+      // 保存に成功した場合は一時的な選択状態を解除
+      setTemporaryFavoriteId(null);
+
+      // お気に入りの変更を通知する
+      window.dispatchEvent(new Event(FAVORITE_EVENT));
+    } catch {
+      // 保存に失敗してもページ内では選択状態を維持する
+      setTemporaryFavoriteId(id);
+    }
 
     if (id === favoriteId) {
       setCustomDialogue(null);

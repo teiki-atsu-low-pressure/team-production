@@ -110,7 +110,18 @@ const isFileMap = (
     Object.values(value).every((content) => typeof content === "string")
   );
 };
+const areFilesEqual = (
+  first: Record<string, string>,
+  second: Record<string, string>,
+): boolean => {
+  const firstKeys = Object.keys(first);
+  const secondKeys = Object.keys(second);
 
+  return (
+    firstKeys.length === secondKeys.length &&
+    firstKeys.every((key) => first[key] === second[key])
+  );
+};
 const isValidBranchName = (name: unknown): name is string => {
   return (
     typeof name === "string" &&
@@ -288,18 +299,6 @@ const loadQuestProgress = (questId: string): Partial<QuestProgress> | null => {
   }
 };
 
-const areFilesEqual = (
-  first: Record<string, string>,
-  second: Record<string, string>,
-): boolean => {
-  const firstKeys = Object.keys(first);
-  const secondKeys = Object.keys(second);
-
-  return (
-    firstKeys.length === secondKeys.length &&
-    firstKeys.every((key) => first[key] === second[key])
-  );
-};
 const getChangedFiles = (
   before: Record<string, string>,
   after: Record<string, string>,
@@ -1053,7 +1052,9 @@ ${quest.description}`;
       );
     } catch (error) {
       console.error("クリア情報の保存に失敗しました:", error);
-      throw new Error("クリア情報の保存に失敗しました。");
+      const storageError = new Error("クリア情報の保存に失敗しました。");
+      storageError.name = "QuestStorageError";
+      throw storageError;
     }
   };
 
@@ -1268,20 +1269,7 @@ ${quest.description}`;
       const addBranchLog = (message: string, type: QuestSyncLog["type"]) => {
         setLogs((prev) => [...prev, { timestamp: now, message, type }]);
       };
-      if (
-        !/^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(branchName) ||
-        branchName.includes("..") ||
-        branchName.includes("//") ||
-        branchName
-          .split("/")
-          .some(
-            (part) =>
-              !part ||
-              part.startsWith(".") ||
-              part.endsWith(".") ||
-              part.endsWith(".lock"),
-          )
-      ) {
+      if (!isValidBranchName(branchName)) {
         addBranchLog("使用できないブランチ名です。", "error");
         return;
       }
@@ -2356,14 +2344,28 @@ ${quest.description}`;
           ? error.message
           : "クリア判定中に予期しないエラーが発生しました。";
 
-      setDialogue(
-        characterDialogue({
-          カイ: "クリア判定に失敗したみたいだな。通信環境を確認して、もう一度試してくれ。",
-          アキ: "クリア判定に失敗したみたいだね！通信環境を確認して、もう一度試してくれ！",
-          レン: "クリア判定に失敗した。通信環境を確認して、もう一度試してみな。",
-          ミナ: "クリア判定に失敗したみたいだね！通信環境を確認して、もう一度試してみよう！",
-        }),
-      );
+      const isStorageError =
+        error instanceof Error && error.name === "QuestStorageError";
+
+      if (isStorageError) {
+        setDialogue(
+          characterDialogue({
+            カイ: "達成条件は満たしているぞ。ただ、クリア情報を保存できなかったみたいだな。ブラウザの設定や空き容量を確認して、もう一度提出しろ。",
+            アキ: "達成条件は満たしているよ！クリア情報を保存できなかったみたいだね。ブラウザの設定や空き容量を確認して、もう一度提出しよう！",
+            レン: "達成条件は満たしている。保存に失敗した。ブラウザの設定や空き容量を確認して、再提出しな。",
+            ミナ: "達成条件は満たしているよ！でも、クリア情報を保存できなかったみたい。ブラウザの設定や空き容量を確認して、もう一度提出しようね！",
+          }),
+        );
+      } else {
+        setDialogue(
+          characterDialogue({
+            カイ: "クリア判定に失敗したみたいだな。通信環境を確認して、もう一度試してくれ。",
+            アキ: "クリア判定に失敗したみたいだね！通信環境を確認して、もう一度試してくれ！",
+            レン: "クリア判定に失敗した。通信環境を確認して、もう一度試してみな。",
+            ミナ: "クリア判定に失敗したみたいだね！通信環境を確認して、もう一度試してみよう！",
+          }),
+        );
+      }
 
       setLogs((prev) => [
         ...prev,
@@ -2387,7 +2389,7 @@ ${quest.description}`;
   return (
     <div className="quest-play-wrapper">
       {/* 共通Layoutのヘッダーだけを残し、左側の縦長サイドバー（aside）を非表示にする */}
-      <style jsx global>{`
+      <style>{`
         .quest-play-wrapper aside {
           display: none !important;
         }

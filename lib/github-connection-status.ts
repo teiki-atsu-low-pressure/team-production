@@ -20,6 +20,8 @@ export async function isGitHubConnected(userId: string): Promise<boolean> {
     return false;
   }
 
+  // 一時的な通信エラーやDBエラーは例外として呼び出し元へ伝える。
+  // 未連携・再連携が必要な場合のみfalseとして扱う。
   const token = await getValidGitHubUserToken(userId);
 
   return token.status === "ok";

@@ -199,7 +199,7 @@ function subscribeFavorite(callback: () => void) {
 function getFavoriteSnapshot(): CharacterId {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved && saved in CHARACTERS) {
+    if (saved && Object.hasOwn(CHARACTERS, saved)) {
       return saved as CharacterId;
     }
   } catch {
@@ -268,6 +268,20 @@ export default function HomePage() {
     useState<boolean>(false);
   const [bgError, setBgError] = useState<boolean>(false);
   const [charImgError, setCharImgError] = useState<boolean>(false);
+
+  // お気に入りが変更された場合にキャラクターの状態をリセット
+  const [previousFavoriteId, setPreviousFavoriteId] =
+    useState<CharacterId>(favoriteId);
+
+  if (previousFavoriteId !== favoriteId) {
+    setPreviousFavoriteId(favoriteId);
+    setExpression(currentCharacter.dialogues.greeting.expression ?? "normal");
+    setCustomDialogue(null);
+    setClickIndex(0);
+    setVisibleChars(0);
+    setCharImgError(false);
+    setTapMotionKey(0);
+  }
 
   const stageRef = useRef<HTMLDivElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -393,12 +407,15 @@ export default function HomePage() {
 
     window.dispatchEvent(new Event(FAVORITE_EVENT));
 
-    const nextChar = CHARACTERS[id];
-    setCustomDialogue(null);
-    setVisibleChars(0);
-    setClickIndex(0);
-    setExpression(nextChar.dialogues.greeting.expression ?? "normal");
-    setCharImgError(false);
+    if (id === favoriteId) {
+      setCustomDialogue(null);
+      setVisibleChars(0);
+      setClickIndex(0);
+      setExpression(currentCharacter.dialogues.greeting.expression ?? "normal");
+      setCharImgError(false);
+      setTapMotionKey(0);
+    }
+
     setIsCharacterModalOpen(false);
   };
 

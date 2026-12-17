@@ -154,10 +154,10 @@ const TERMS: Term[] = [
     name: "LGTM",
     category: "GitHub",
     description:
-      "「Looks Good To Me（私には問題なく見えます）」の略で、コードレビューで承認するときに使う言葉です。",
+      "「Looks Good To Me（私には問題なく見えます）」の略で、コードレビューで問題がないと判断されたことを示す言葉です。",
     points: [
       "Pull Requestのコメントなどでよく使われる",
-      "LGTMが出たら安心してマージへ進める合図になる",
+      "マージに進むには、ほかの承認条件や自動チェックの通過も確認する",
     ],
     relatedIds: ["pr", "merge"],
   },
@@ -443,20 +443,30 @@ export default function StudyPage() {
 
   const keyword = normalizeText(searchText.trim());
 
-  // 用語名に一致したものだけを表示し、完全一致を先頭に並べる
+  // カテゴリと検索キーワード（用語名・説明文・ポイント）の両方で絞り込み
   const filteredTerms = TERMS.filter((term) => {
-    if (keyword === "") {
-      return selectedCategory === "すべて"
-        ? true
-        : term.category === selectedCategory;
-    }
-    return normalizeText(term.name).includes(keyword);
+    const matchesCategory =
+      selectedCategory === "すべて" || term.category === selectedCategory;
+
+    if (!matchesCategory) return false;
+    if (keyword === "") return true;
+
+    const searchTarget = [term.name, term.description, ...term.points].map(
+      normalizeText,
+    );
+    return searchTarget.some((text) => text.includes(keyword));
   }).sort((a, b) => {
     if (keyword === "") return 0;
 
-    const aExact = normalizeText(a.name) === keyword ? 1 : 0;
-    const bExact = normalizeText(b.name) === keyword ? 1 : 0;
-    return bExact - aExact;
+    // 優先度: 用語名の完全一致 > 用語名の部分一致 > 説明文・ポイントの一致
+    const getScore = (term: Term) => {
+      const normalizedName = normalizeText(term.name);
+      if (normalizedName === keyword) return 2;
+      if (normalizedName.includes(keyword)) return 1;
+      return 0;
+    };
+
+    return getScore(b) - getScore(a);
   });
 
   const currentTerm =
@@ -469,19 +479,12 @@ export default function StudyPage() {
 
   const handleSelectCategory = (category: Category) => {
     setSelectedCategory(category);
-    setSearchText("");
-    const firstTerm =
-      category === "すべて"
-        ? TERMS[0]
-        : TERMS.find((t) => t.category === category);
-    if (firstTerm) {
-      setSelectedId(firstTerm.id);
-    }
+    setSelectedId("");
   };
 
   return (
     <Layout>
-      <div className="mx-auto max-w-[1100px] px-8 py-7">
+      <div className="mx-auto max-w-[1100px] px-4 py-5 md:px-8 md:py-7">
         {/* ヘッダー行 */}
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -493,13 +496,13 @@ export default function StudyPage() {
             </p>
           </div>
 
-          <div className="relative flex items-center">
+          <div className="relative flex w-full items-center sm:w-auto">
             <input
               type="text"
-              placeholder="🔍 用語を検索..."
+              placeholder="🔍 用語や説明を検索..."
               value={searchText}
               onChange={(e) => handleSearchChange(e.target.value)}
-              className="w-[260px] rounded-full border border-white/90 bg-white/85 py-[0.6rem] pr-10 pl-[1.2rem] text-[0.9rem] text-[#1e3a8a] shadow-[0_2px_8px_rgba(30,58,138,0.06)] outline-none focus:border-[#93b4fc]"
+              className="w-full rounded-full border border-white/90 bg-white/85 py-[0.6rem] pr-10 pl-[1.2rem] text-[0.9rem] text-[#1e3a8a] shadow-[0_2px_8px_rgba(30,58,138,0.06)] outline-none focus:border-[#93b4fc] sm:w-[260px]"
             />
             {searchText !== "" && (
               <button
@@ -515,9 +518,9 @@ export default function StudyPage() {
         </div>
 
         {/* カテゴリタブ */}
-        <div className="mb-6 flex flex-wrap gap-3">
+        <div className="mb-6 flex flex-wrap gap-2 sm:gap-3">
           {CATEGORIES.map((category) => {
-            const isSelected = keyword === "" && selectedCategory === category;
+            const isSelected = selectedCategory === category;
             return (
               <button
                 key={category}
@@ -535,8 +538,8 @@ export default function StudyPage() {
           })}
         </div>
 
-        {/* コンテンツ2カラム */}
-        <div className="grid grid-cols-[320px_1fr] items-start gap-6">
+        {/* コンテンツ2カラム（スマホでは縦並び） */}
+        <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[320px_1fr]">
           {/* 左側：用語リストカード */}
           <div className="flex flex-col gap-2 rounded-2xl border border-white/90 bg-white/75 p-4 shadow-[0_8px_24px_rgba(30,58,138,0.08)] backdrop-blur-[10px]">
             {keyword !== "" && (
@@ -572,14 +575,14 @@ export default function StudyPage() {
           </div>
 
           {/* 右側：用語詳細カード */}
-          <article className="rounded-2xl border border-white/95 bg-white/85 p-7 shadow-[0_8px_24px_rgba(30,58,138,0.08)] backdrop-blur-[10px]">
+          <article className="rounded-2xl border border-white/95 bg-white/85 p-5 shadow-[0_8px_24px_rgba(30,58,138,0.08)] backdrop-blur-[10px] md:p-7">
             {!currentTerm ? (
               <p className="m-0 px-4 py-8 text-[0.95rem] text-[#5b76b8]">
                 該当する用語が見つかりませんでした。別のキーワードで検索してみてください。
               </p>
             ) : (
               <>
-                <div className="mb-4 flex items-center justify-between">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="m-0 text-[1.5rem] font-bold text-[#1e3a8a]">
                     {currentTerm.name}
                   </h2>

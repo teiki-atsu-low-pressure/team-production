@@ -868,5 +868,4 @@ function HomeContent({ favoriteId }: { favoriteId: CharacterId }) {
       </div>
     </Layout>
   );
-
 }

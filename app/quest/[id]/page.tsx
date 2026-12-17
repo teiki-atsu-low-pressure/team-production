@@ -4,6 +4,8 @@ import React, { Suspense, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "@/components/Layout";
+import { useAuth } from "@clerk/nextjs";
+import { getUserStorageKey } from "@/lib/user-storage";
 
 type IconProps = { className?: string };
 
@@ -377,13 +379,28 @@ const Icons = {
 };
 
 export default function QuestListPage() {
+  const { isLoaded, userId } = useAuth();
+
+  if (!isLoaded || !userId) {
+    return null;
+  }
+
+  return <QuestListContent key={userId} userId={userId} />;
+}
+
+function QuestListContent({ userId }: { userId: string }) {
   const getCompletedSnapshot = useCallback(
-    () => getStorageSnapshot(COMPLETED_QUESTS_STORAGE_KEY),
-    [],
+    () =>
+      getStorageSnapshot(
+        getUserStorageKey(userId, COMPLETED_QUESTS_STORAGE_KEY),
+      ),
+    [userId],
   );
+
   const getStartedSnapshot = useCallback(
-    () => getStorageSnapshot(STARTED_QUESTS_STORAGE_KEY),
-    [],
+    () =>
+      getStorageSnapshot(getUserStorageKey(userId, STARTED_QUESTS_STORAGE_KEY)),
+    [userId],
   );
 
   const completedIds = useSyncExternalStore(
@@ -401,11 +418,12 @@ export default function QuestListPage() {
   // クリック時に「開始済み」として即時記録するヘルパー
   const handleQuestClick = (questId: string) => {
     try {
-      const nextStarted = Array.from(new Set([...startedIds, questId]));
-      window.localStorage.setItem(
-        STARTED_QUESTS_STORAGE_KEY,
-        JSON.stringify(nextStarted),
-      );
+      const storageKey = getUserStorageKey(userId, STARTED_QUESTS_STORAGE_KEY);
+
+      const currentStarted = getStorageSnapshot(storageKey);
+      const nextStarted = Array.from(new Set([...currentStarted, questId]));
+
+      window.localStorage.setItem(storageKey, JSON.stringify(nextStarted));
       window.dispatchEvent(new Event(STORAGE_SYNC_EVENT));
     } catch {
       // 保存失敗時は遷移のみ続行

@@ -9,6 +9,8 @@ import React, {
 import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "@/components/Layout";
+import { useAuth } from "@clerk/nextjs";
+import { getUserStorageKey } from "@/lib/user-storage";
 
 type CharacterId = "ren" | "mina" | "aki" | "kai";
 type ExpressionType = "normal" | "smile";
@@ -196,15 +198,19 @@ function subscribeFavorite(callback: () => void) {
   };
 }
 
-function getFavoriteSnapshot(): CharacterId {
+function getFavoriteSnapshot(userId: string): CharacterId {
   try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
+    const saved = window.localStorage.getItem(
+      getUserStorageKey(userId, STORAGE_KEY),
+    );
+
     if (saved && Object.hasOwn(CHARACTERS, saved)) {
       return saved as CharacterId;
     }
   } catch {
     // localStorageが使えない場合はデフォルトを返す
   }
+
   return "kai";
 }
 
@@ -247,9 +253,19 @@ function CharacterAvatar({
 }
 
 export default function HomePage() {
+  const { isLoaded, userId } = useAuth();
+
+  if (!isLoaded || !userId) {
+    return null;
+  }
+
+  return <HomePageContent key={userId} userId={userId} />;
+}
+
+function HomePageContent({ userId }: { userId: string }) {
   const favoriteId = useSyncExternalStore(
     subscribeFavorite,
-    getFavoriteSnapshot,
+    () => getFavoriteSnapshot(userId),
     getFavoriteServerSnapshot,
   );
 
@@ -400,7 +416,7 @@ export default function HomePage() {
   // お気に入りキャラクター変更処理
   const handleSelectFavorite = (id: CharacterId) => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, id);
+      window.localStorage.setItem(getUserStorageKey(userId, STORAGE_KEY), id);
     } catch {
       // 保存できなくてもページ内では選択状態を維持する
     }

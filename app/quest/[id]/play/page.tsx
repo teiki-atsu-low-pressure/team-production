@@ -6,7 +6,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "../../../../components/Layout";
 import type { QuestCheckResult } from "@/lib/quest-check";
-
+import { useAuth } from "@clerk/nextjs";
+import { getUserStorageKey } from "@/lib/user-storage";
 // ★ バックエンドのAPIが完成して繋ぐときは false に変更してください
 const USE_MOCK_API = true;
 
@@ -81,8 +82,8 @@ interface QuestProgress {
   logs: QuestSyncLog[];
 }
 const MAX_TERMINAL_LOGS = 300;
-const getQuestStorageKey = (questId: string) =>
-  `gitbuddy_quest_progress_${questId}`;
+const getQuestStorageKey = (userId: string, questId: string) =>
+  getUserStorageKey(userId, `gitbuddy_quest_progress_${questId}`);
 
 interface QuestMasterItem {
   title: string;
@@ -159,10 +160,11 @@ const isValidLog = (value: unknown): value is QuestSyncLog => {
   );
 };
 
-const isQuestCompleted = (questId: string): boolean => {
+const isQuestCompleted = (userId: string, questId: string): boolean => {
   try {
-    const saved = window.localStorage.getItem("gitbuddy_completed_quests");
-
+    const saved = window.localStorage.getItem(
+      getUserStorageKey(userId, "gitbuddy_completed_quests"),
+    );
     const completed: unknown = saved ? JSON.parse(saved) : [];
 
     return Array.isArray(completed) && completed.includes(questId);
@@ -171,9 +173,14 @@ const isQuestCompleted = (questId: string): boolean => {
   }
 };
 
-const loadQuestProgress = (questId: string): Partial<QuestProgress> | null => {
+const loadQuestProgress = (
+  userId: string,
+  questId: string,
+): Partial<QuestProgress> | null => {
   try {
-    const saved = window.localStorage.getItem(getQuestStorageKey(questId));
+    const saved = window.localStorage.getItem(
+      getQuestStorageKey(userId, questId),
+    );
 
     if (!saved) return null;
 
@@ -606,16 +613,32 @@ export default function QuestPlayPage() {
 
 function QuestPlayRoute() {
   const params = useParams();
+  const { isLoaded, userId } = useAuth();
   const questId = params?.id;
 
   if (typeof questId !== "string" || !Object.hasOwn(QUEST_MASTER, questId)) {
     notFound();
   }
 
-  return <QuestPlayContent key={questId} questId={questId} />;
-}
+  if (!isLoaded || !userId) {
+    return null;
+  }
 
-function QuestPlayContent({ questId }: { questId: string }) {
+  return (
+    <QuestPlayContent
+      key={`${userId}:${questId}`}
+      questId={questId}
+      userId={userId}
+    />
+  );
+}
+function QuestPlayContent({
+  questId,
+  userId,
+}: {
+  questId: string;
+  userId: string;
+}) {
   const router = useRouter();
 
   const questNumber = Number(questId);
@@ -795,7 +818,7 @@ ${quest.description}`;
       },
     ]);
 
-    const savedProgress = loadQuestProgress(questId);
+    const savedProgress = loadQuestProgress(userId, questId);
 
     if (savedProgress) {
       if (savedProgress.repoInfo !== undefined) {
@@ -914,7 +937,7 @@ ${quest.description}`;
             ミナ: `おかえり！次は「${nextMission.label}」をやってみよう！`,
           };
           setDialogue(messages[quest.characterName] ?? messages["カイ"]);
-        } else if (isQuestCompleted(questId)) {
+        } else if (isQuestCompleted(userId, questId)) {
           setDialogue(quest.clearedDialogue);
         } else {
           const messages: Record<string, string> = {
@@ -935,6 +958,7 @@ ${quest.description}`;
     // 復元処理が完了したことを通知
     setIsProgressLoaded(true);
   }, [
+    userId,
     questId,
     questLabel,
     quest.characterName,
@@ -986,13 +1010,14 @@ ${quest.description}`;
 
     try {
       window.localStorage.setItem(
-        getQuestStorageKey(questId),
+        getQuestStorageKey(userId, questId),
         JSON.stringify(progress),
       );
     } catch (error) {
       console.error("クエスト進捗の保存に失敗しました:", error);
     }
   }, [
+    userId,
     isProgressLoaded,
     questId,
     repoInfo,
@@ -1038,7 +1063,9 @@ ${quest.description}`;
   // クリア済みクエストIDを localStorage に保存するヘルパー
   const markQuestAsCompleted = (id: string) => {
     try {
-      const saved = window.localStorage.getItem("gitbuddy_completed_quests");
+      const saved = window.localStorage.getItem(
+        getUserStorageKey(userId, "gitbuddy_completed_quests"),
+      );
       const parsed = saved ? JSON.parse(saved) : [];
       const next = Array.from(
         new Set([
@@ -1047,7 +1074,7 @@ ${quest.description}`;
         ]),
       );
       window.localStorage.setItem(
-        "gitbuddy_completed_quests",
+        getUserStorageKey(userId, "gitbuddy_completed_quests"),
         JSON.stringify(next),
       );
     } catch (error) {

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, Suspense } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { notFound, useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "../../../../components/Layout";
@@ -42,7 +42,20 @@ interface QuestSyncLog {
   message: string;
   type: "info" | "success" | "error" | "command";
 }
+interface GitCommit {
+  id: string;
+  message: string;
+  timestamp: string;
+}
 
+interface BranchState {
+  committedFiles: Record<string, string>;
+  pushedFiles: Record<string, string>;
+  hasCommitted: boolean;
+  hasPushed: boolean;
+  hasPullRequest: boolean;
+  commitHistory: GitCommit[];
+}
 interface QuestProgress {
   repoInfo: {
     owner: string;
@@ -51,17 +64,23 @@ interface QuestProgress {
   } | null;
   activeFile: string;
   files: Record<string, string>;
+  stagedFiles: Record<string, string> | null;
+  committedFiles: Record<string, string>;
+  pushedFiles: Record<string, string>;
   isDirty: boolean;
+  dirtyFiles?: string[];
   currentBranch: string;
+  branches?: Record<string, BranchState>;
   hasStaged: boolean;
   hasCommitted: boolean;
   hasPushed: boolean;
   hasPullRequest: boolean;
+  commitHistory: GitCommit[];
   missions: MissionStep[];
   dialogue: string;
   logs: QuestSyncLog[];
 }
-
+const MAX_TERMINAL_LOGS = 300;
 const getQuestStorageKey = (questId: string) =>
   `gitbuddy_quest_progress_${questId}`;
 
@@ -77,30 +96,341 @@ interface QuestMasterItem {
   initialMissions: string[];
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+};
+
+const isFileMap = (
+  value: unknown,
+  targetFile: string,
+): value is Record<string, string> => {
+  return (
+    isRecord(value) &&
+    Object.hasOwn(value, targetFile) &&
+    Object.values(value).every((content) => typeof content === "string")
+  );
+};
+const areFilesEqual = (
+  first: Record<string, string>,
+  second: Record<string, string>,
+): boolean => {
+  const firstKeys = Object.keys(first);
+  const secondKeys = Object.keys(second);
+
+  return (
+    firstKeys.length === secondKeys.length &&
+    firstKeys.every((key) => first[key] === second[key])
+  );
+};
+const isValidBranchName = (name: unknown): name is string => {
+  return (
+    typeof name === "string" &&
+    /^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(name) &&
+    !name.includes("..") &&
+    !name.includes("//") &&
+    name
+      .split("/")
+      .every(
+        (part) =>
+          part.length > 0 &&
+          !part.startsWith(".") &&
+          !part.endsWith(".") &&
+          !part.endsWith(".lock"),
+      )
+  );
+};
+
+const isValidCommit = (value: unknown): value is GitCommit => {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.message === "string" &&
+    typeof value.timestamp === "string"
+  );
+};
+
+const isValidLog = (value: unknown): value is QuestSyncLog => {
+  return (
+    isRecord(value) &&
+    typeof value.timestamp === "string" &&
+    typeof value.message === "string" &&
+    typeof value.type === "string" &&
+    ["info", "success", "error", "command"].includes(value.type)
+  );
+};
+
+const isQuestCompleted = (questId: string): boolean => {
+  try {
+    const saved = window.localStorage.getItem("gitbuddy_completed_quests");
+
+    const completed: unknown = saved ? JSON.parse(saved) : [];
+
+    return Array.isArray(completed) && completed.includes(questId);
+  } catch {
+    return false;
+  }
+};
+
 const loadQuestProgress = (questId: string): Partial<QuestProgress> | null => {
   try {
     const saved = window.localStorage.getItem(getQuestStorageKey(questId));
 
     if (!saved) return null;
 
-    return JSON.parse(saved) as Partial<QuestProgress>;
+    const parsed: unknown = JSON.parse(saved);
+
+    if (!isRecord(parsed)) return null;
+
+    const quest = QUEST_MASTER[questId];
+
+    if (!quest) return null;
+
+    if (
+      !isFileMap(parsed.files, quest.targetFile) ||
+      !isFileMap(parsed.committedFiles, quest.targetFile) ||
+      !isFileMap(parsed.pushedFiles, quest.targetFile)
+    ) {
+      return null;
+    }
+
+    if (
+      parsed.stagedFiles !== null &&
+      !isFileMap(parsed.stagedFiles, quest.targetFile)
+    ) {
+      return null;
+    }
+
+    if (
+      parsed.repoInfo !== null &&
+      (!isRecord(parsed.repoInfo) ||
+        typeof parsed.repoInfo.owner !== "string" ||
+        typeof parsed.repoInfo.repo !== "string" ||
+        typeof parsed.repoInfo.url !== "string" ||
+        !parsed.repoInfo.owner ||
+        !parsed.repoInfo.repo ||
+        parsed.repoInfo.url !==
+          `https://github.com/${parsed.repoInfo.owner}/${parsed.repoInfo.repo}`)
+    ) {
+      return null;
+    }
+
+    if (!isValidBranchName(parsed.currentBranch)) {
+      return null;
+    }
+
+    if (
+      typeof parsed.hasCommitted !== "boolean" ||
+      typeof parsed.hasPushed !== "boolean" ||
+      typeof parsed.hasPullRequest !== "boolean"
+    ) {
+      return null;
+    }
+
+    if (
+      parsed.hasPushed &&
+      (!parsed.hasCommitted ||
+        !areFilesEqual(parsed.committedFiles, parsed.pushedFiles))
+    ) {
+      return null;
+    }
+
+    if (parsed.branches !== undefined) {
+      if (
+        !isRecord(parsed.branches) ||
+        !Object.hasOwn(parsed.branches, "main") ||
+        !Object.hasOwn(parsed.branches, parsed.currentBranch)
+      ) {
+        return null;
+      }
+
+      for (const [name, branch] of Object.entries(parsed.branches)) {
+        if (
+          !isValidBranchName(name) ||
+          !isRecord(branch) ||
+          !isFileMap(branch.committedFiles, quest.targetFile) ||
+          !isFileMap(branch.pushedFiles, quest.targetFile) ||
+          typeof branch.hasCommitted !== "boolean" ||
+          typeof branch.hasPushed !== "boolean" ||
+          typeof branch.hasPullRequest !== "boolean" ||
+          (branch.commitHistory !== undefined &&
+            (!Array.isArray(branch.commitHistory) ||
+              !branch.commitHistory.every(isValidCommit)))
+        ) {
+          return null;
+        }
+      }
+    }
+
+    if (
+      !Array.isArray(parsed.missions) ||
+      parsed.missions.length !== quest.initialMissions.length ||
+      !parsed.missions.every(
+        (mission, index) =>
+          isRecord(mission) &&
+          mission.id === `m-${index}` &&
+          mission.label === quest.initialMissions[index] &&
+          typeof mission.completed === "boolean",
+      )
+    ) {
+      return null;
+    }
+
+    const progress = parsed as unknown as Partial<QuestProgress>;
+
+    progress.hasStaged = parsed.stagedFiles !== null;
+
+    progress.dirtyFiles = Array.isArray(parsed.dirtyFiles)
+      ? parsed.dirtyFiles.filter(
+          (name): name is string => typeof name === "string",
+        )
+      : undefined;
+
+    progress.commitHistory = Array.isArray(parsed.commitHistory)
+      ? parsed.commitHistory.filter(isValidCommit)
+      : undefined;
+
+    progress.logs = Array.isArray(parsed.logs)
+      ? parsed.logs.filter(isValidLog).slice(-MAX_TERMINAL_LOGS)
+      : [];
+
+    return progress;
   } catch {
     return null;
   }
 };
 
+const getChangedFiles = (
+  before: Record<string, string>,
+  after: Record<string, string>,
+): string[] => {
+  const fileNames = new Set([...Object.keys(before), ...Object.keys(after)]);
+
+  return [...fileNames].filter(
+    (fileName) => before[fileName] !== after[fileName],
+  );
+};
+
+const createFileDiff = (
+  before: Record<string, string>,
+  after: Record<string, string>,
+): string => {
+  const changedFiles = getChangedFiles(before, after);
+
+  if (changedFiles.length === 0) {
+    return "変更はありません。";
+  }
+
+  return changedFiles
+    .map((fileName) => {
+      const oldLines = before[fileName]?.split("\n") ?? [];
+      const newLines = after[fileName]?.split("\n") ?? [];
+
+      let start = 0;
+
+      while (
+        start < oldLines.length &&
+        start < newLines.length &&
+        oldLines[start] === newLines[start]
+      ) {
+        start++;
+      }
+
+      let oldEnd = oldLines.length;
+      let newEnd = newLines.length;
+
+      while (
+        oldEnd > start &&
+        newEnd > start &&
+        oldLines[oldEnd - 1] === newLines[newEnd - 1]
+      ) {
+        oldEnd--;
+        newEnd--;
+      }
+
+      return [
+        `diff --git a/${fileName} b/${fileName}`,
+        `--- a/${fileName}`,
+        `+++ b/${fileName}`,
+        ...oldLines.slice(start, oldEnd).map((line) => `- ${line}`),
+        ...newLines.slice(start, newEnd).map((line) => `+ ${line}`),
+      ].join("\n");
+    })
+    .join("\n\n");
+};
+const isQuestCodeFixed = (
+  questId: string,
+  targetFiles: Record<string, string>,
+): boolean => {
+  if (questId === "5") {
+    const code = targetFiles["style.css"] ?? "";
+
+    if (
+      code.includes("<<<<<<<") ||
+      code.includes("=======") ||
+      code.includes(">>>>>>>")
+    ) {
+      return false;
+    }
+
+    const cleanCode = code.replace(/\/\*[\s\S]*?\*\//g, "");
+
+    const buttonRule = cleanCode.match(/\.btn-primary\s*\{([^{}]*)\}/);
+
+    if (!buttonRule) return false;
+
+    const declarations = buttonRule[1]
+      .split(";")
+      .map((value) => value.trim())
+      .filter(Boolean);
+
+    const backgroundColors = declarations.filter((value) =>
+      /^background-color\s*:/i.test(value),
+    );
+
+    const textColors = declarations.filter((value) =>
+      /^color\s*:/i.test(value),
+    );
+
+    return (
+      backgroundColors.length === 1 &&
+      /^background-color\s*:\s*#(?:ef4444|3b82f6)$/i.test(
+        backgroundColors[0],
+      ) &&
+      textColors.length === 1 &&
+      /^color\s*:\s*#ffffff$/i.test(textColors[0])
+    );
+  }
+
+  if (questId === "8") {
+    const code = targetFiles["index.html"] ?? "";
+
+    const document = new DOMParser().parseFromString(code, "text/html");
+
+    const app = document.querySelector("div#app");
+
+    return (
+      document.querySelectorAll("#app").length === 1 &&
+      app !== null &&
+      app.classList.contains("status-ok") &&
+      document.querySelector(".status-error") === null &&
+      (app.textContent ?? "").trim().length > 0
+    );
+  }
+
+  return true;
+};
 const QUEST_MASTER: Record<string, QuestMasterItem> = {
   "1": {
-    title: "第1話「始まりのプロジェクト」",
+    title: "第1章 第1話「始まりのプロジェクト」",
     description:
       "GitHubアカウントを使って、新しいリポジトリを作成しよう！下のボタンから練習用リポジトリを自動生成し、GitHub上でリポジトリを確認してください。",
     characterName: "カイ",
     initialDialogue:
-      "よし、準備はできたな。\nさっそく練習用リポジトリを自動生成してみようぜ！",
+      "よし、準備はできたな。\nさっそく練習用リポジトリを自動生成してみようぜ。",
     repoCreatedDialogue:
       "よし、GitHub上で練習用リポジトリが自動生成されたな。『GitHubでリポジトリを開く ↗』やターミナルで状態を確認して「提出する」を押そうぜ！",
     clearedDialogue:
-      "ふん、まあ最初の一歩としては悪くない。次は実際に履歴を記録してもらうぞ！",
+      "ふん、まあ最初の一歩としては悪くない。次は実際に履歴を記録してもらうぞ。",
     targetFile: "README.md",
     sampleCode: `# GitBuddy 練習用プロジェクト\n\n第1話：リポジトリの作成と確認\nGitHub上でリポジトリが正しく作成されているか確認しよう！`,
     initialMissions: [
@@ -110,7 +440,7 @@ const QUEST_MASTER: Record<string, QuestMasterItem> = {
     ],
   },
   "2": {
-    title: "第2話「開発の記録」",
+    title: "第1章 第2話「開発の記録」",
     description:
       '中央のエディタでファイルを編集し、下のターミナルに git add . → git commit -m "update" → git push を入力して変更履歴を残してください。',
     characterName: "アキ",
@@ -129,7 +459,7 @@ const QUEST_MASTER: Record<string, QuestMasterItem> = {
     ],
   },
   "3": {
-    title: "第3話「仲間とつながる場所」",
+    title: "第1章 第3話「仲間とつながる場所」",
     description:
       "ローカルリポジトリとGitHub上のリモートリポジトリを同期（git pull / git push）してください。",
     characterName: "レン",
@@ -148,7 +478,7 @@ const QUEST_MASTER: Record<string, QuestMasterItem> = {
     ],
   },
   "4": {
-    title: "第4話「交差する開発」",
+    title: "第2章 第1話「交差する開発」",
     description:
       "mainブランチを汚さないよう、ターミナルで git switch -c feature-a（または git branch）を実行し、作業ブランチで変更をPushしてください。",
     characterName: "レン",
@@ -167,7 +497,7 @@ const QUEST_MASTER: Record<string, QuestMasterItem> = {
     ],
   },
   "5": {
-    title: "第5話「開発の衝突」",
+    title: "第2章 第2話「開発の衝突」",
     description:
       "エディタ内のコンフリクトマーカー（<<<<<<< / ======= / >>>>>>>）を消して正しいコードに修正し、コミット・プッシュしてください。",
     characterName: "カイ",
@@ -186,7 +516,7 @@ const QUEST_MASTER: Record<string, QuestMasterItem> = {
     ],
   },
   "6": {
-    title: "第6話「コードを提出せよ」",
+    title: "第2章 第3話「コードを提出せよ」",
     description:
       "作業ブランチの変更を main ブランチへ取り込むため、コミット＆プッシュ後に Pull Request（gh pr create）を作成してください。",
     characterName: "カイ",
@@ -204,7 +534,7 @@ const QUEST_MASTER: Record<string, QuestMasterItem> = {
     ],
   },
   "7": {
-    title: "第7話「開発チームの司令塔」",
+    title: "第3章 第1話「開発チームの司令塔」",
     description:
       "GitHub Flow（ブランチ作成 → コミット＆プッシュ → PR作成）に沿ってタスクを進行・提出してください。",
     characterName: "レン",
@@ -222,7 +552,7 @@ const QUEST_MASTER: Record<string, QuestMasterItem> = {
     ],
   },
   "8": {
-    title: "第8話「予期せぬエラー」",
+    title: "第3章 第2話「予期せぬエラー」",
     description:
       "エディタ内の status-error を status-ok に修正し、安全な方法で復旧コミットをプッシュしてください。",
     characterName: "アキ",
@@ -241,7 +571,7 @@ const QUEST_MASTER: Record<string, QuestMasterItem> = {
     ],
   },
   "9": {
-    title: "第9話「僕たちの完成形」",
+    title: "第3章 第3話「僕たちの完成形」",
     description:
       "これまでの総仕上げです。ブランチ作成、実装コミットのプッシュ、Pull Request作成までの一連の開発フローを実践してください。",
     characterName: "ミナ",
@@ -260,7 +590,6 @@ const QUEST_MASTER: Record<string, QuestMasterItem> = {
     ],
   },
 };
-
 export default function QuestPlayPage() {
   return (
     <Suspense
@@ -270,19 +599,34 @@ export default function QuestPlayPage() {
         </div>
       }
     >
-      <QuestPlayContent />
+      <QuestPlayRoute />
     </Suspense>
   );
 }
 
-function QuestPlayContent() {
-  const router = useRouter();
+function QuestPlayRoute() {
   const params = useParams();
-  const questId = String(params?.id ?? "1");
+  const questId = params?.id;
 
-  const quest = QUEST_MASTER[questId] ?? QUEST_MASTER["1"];
+  if (typeof questId !== "string" || !Object.hasOwn(QUEST_MASTER, questId)) {
+    notFound();
+  }
+
+  return <QuestPlayContent key={questId} questId={questId} />;
+}
+
+function QuestPlayContent({ questId }: { questId: string }) {
+  const router = useRouter();
+
+  const questNumber = Number(questId);
+  const episodeNumber = ((questNumber - 1) % 3) + 1;
+  const questLabel = `Quest ${String(episodeNumber).padStart(2, "0")}`;
+
+  const quest = QUEST_MASTER[questId];
   const character =
     CHARACTER_CONFIG[quest.characterName] ?? CHARACTER_CONFIG["カイ"];
+  const characterDialogue = (messages: Record<string, string>) =>
+    messages[quest.characterName] ?? messages["カイ"];
 
   // クエスト進捗の読み込み完了フラグ
   const [isProgressLoaded, setIsProgressLoaded] = useState(false);
@@ -299,12 +643,27 @@ function QuestPlayContent() {
   } | null>(null);
   const [isGeneratingRepo, setIsGeneratingRepo] = useState(false);
   const [isCheckingJudge, setIsCheckingJudge] = useState(false);
+  const submissionLockRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const clearTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+
+    return () => {
+      isMountedRef.current = false;
+
+      if (clearTimerRef.current !== null) {
+        window.clearTimeout(clearTimerRef.current);
+        clearTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // ★ VS Code風エディタで編集可能なファイル管理ステート
   const [activeFile, setActiveFile] = useState<string>(quest.targetFile);
   const [files, setFiles] = useState<Record<string, string>>(() => {
-    const readmeContent = `# GitBuddy Quest 0${questId}
-
+    const readmeContent = `# GitBuddy ${questLabel}
   ${quest.title}
   ${quest.description}`;
 
@@ -319,15 +678,36 @@ function QuestPlayContent() {
       "README.md": readmeContent,
     };
   });
-  const [isDirty, setIsDirty] = useState(false);
+  const [dirtyFiles, setDirtyFiles] = useState<string[]>([]);
+  const isDirty = dirtyFiles.includes(activeFile);
+  const [stagedFiles, setStagedFiles] = useState<Record<string, string> | null>(
+    null,
+  );
+  const [committedFiles, setCommittedFiles] = useState<Record<string, string>>({
+    ...files,
+  });
+  const [pushedFiles, setPushedFiles] = useState<Record<string, string>>({
+    ...files,
+  });
 
   // ★ ターミナル入力・擬似Git状態管理
   const [commandInput, setCommandInput] = useState("");
   const [currentBranch, setCurrentBranch] = useState("main");
+  const [branches, setBranches] = useState<Record<string, BranchState>>({
+    main: {
+      committedFiles: { ...files },
+      pushedFiles: { ...files },
+      hasCommitted: false,
+      hasPushed: false,
+      hasPullRequest: false,
+      commitHistory: [],
+    },
+  });
   const [hasStaged, setHasStaged] = useState(false);
   const [hasCommitted, setHasCommitted] = useState(false);
   const [hasPushed, setHasPushed] = useState(false);
   const [hasPullRequest, setHasPullRequest] = useState(false);
+  const [commitHistory, setCommitHistory] = useState<GitCommit[]>([]);
   const terminalEndRef = useRef<HTMLDivElement | null>(null);
   const terminalInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -341,13 +721,20 @@ function QuestPlayContent() {
 
   const [dialogue, setDialogue] = useState<string>(quest.initialDialogue);
 
-  const [logs, setLogs] = useState<QuestSyncLog[]>([
+  const [logs, setRawLogs] = useState<QuestSyncLog[]>([
     {
       timestamp: "09:30:00",
-      message: `Quest 0${questId} の実践画面を起動しました（エディタ編集・ターミナル入力が可能です）`,
+      message: `${questLabel} の実践画面を起動しました（エディタ編集・ターミナル入力が可能です）`,
       type: "info",
     },
   ]);
+  const setLogs = (action: React.SetStateAction<QuestSyncLog[]>) => {
+    setRawLogs((prev) => {
+      const next = typeof action === "function" ? action(prev) : action;
+
+      return next.slice(-MAX_TERMINAL_LOGS);
+    });
+  };
 
   // 保存されているクエスト進捗を復元
   useEffect(() => {
@@ -355,26 +742,40 @@ function QuestPlayContent() {
     setRepoInfo(null);
     setActiveFile(quest.targetFile);
 
-    const readmeContent = `# GitBuddy Quest 0${questId}
+    const readmeContent = `# GitBuddy ${questLabel}
 
 ${quest.title}
 ${quest.description}`;
 
-    setFiles(
+    const initialFiles: Record<string, string> =
       quest.targetFile === "README.md"
         ? { "README.md": quest.sampleCode }
         : {
             [quest.targetFile]: quest.sampleCode,
             "README.md": readmeContent,
-          },
-    );
+          };
 
-    setIsDirty(false);
+    setFiles(initialFiles);
+    setStagedFiles(null);
+    setCommittedFiles({ ...initialFiles });
+    setPushedFiles({ ...initialFiles });
+    setDirtyFiles([]);
     setCurrentBranch("main");
+    setBranches({
+      main: {
+        committedFiles: { ...initialFiles },
+        pushedFiles: { ...initialFiles },
+        hasCommitted: false,
+        hasPushed: false,
+        hasPullRequest: false,
+        commitHistory: [],
+      },
+    });
     setHasStaged(false);
     setHasCommitted(false);
     setHasPushed(false);
     setHasPullRequest(false);
+    setCommitHistory([]);
 
     setMissions(
       quest.initialMissions.map((label, idx) => ({
@@ -386,10 +787,10 @@ ${quest.description}`;
 
     setDialogue(quest.initialDialogue);
 
-    setLogs([
+    setRawLogs([
       {
         timestamp: "09:30:00",
-        message: `Quest 0${questId} の実践画面を起動しました（エディタ編集・ターミナル入力が可能です）`,
+        message: `${questLabel} の実践画面を起動しました（エディタ編集・ターミナル入力が可能です）`,
         type: "info",
       },
     ]);
@@ -400,21 +801,82 @@ ${quest.description}`;
       if (savedProgress.repoInfo !== undefined) {
         setRepoInfo(savedProgress.repoInfo);
       }
-      if (savedProgress.activeFile !== undefined) {
+      if (
+        typeof savedProgress.activeFile === "string" &&
+        Object.hasOwn(
+          savedProgress.files ?? initialFiles,
+          savedProgress.activeFile,
+        )
+      ) {
         setActiveFile(savedProgress.activeFile);
       }
       if (savedProgress.files !== undefined) {
         setFiles(savedProgress.files);
       }
-      if (savedProgress.isDirty !== undefined) {
-        setIsDirty(savedProgress.isDirty);
+      if (savedProgress.stagedFiles !== undefined) {
+        setStagedFiles(savedProgress.stagedFiles);
+      }
+      if (savedProgress.committedFiles !== undefined) {
+        setCommittedFiles(savedProgress.committedFiles);
+      }
+      if (savedProgress.pushedFiles !== undefined) {
+        setPushedFiles(savedProgress.pushedFiles);
+      }
+      if (Array.isArray(savedProgress.dirtyFiles)) {
+        setDirtyFiles(
+          savedProgress.dirtyFiles.filter((fileName) =>
+            Object.hasOwn(savedProgress.files ?? initialFiles, fileName),
+          ),
+        );
+      } else if (savedProgress.isDirty === true) {
+        const savedFile = savedProgress.activeFile ?? quest.targetFile;
+
+        if (Object.hasOwn(savedProgress.files ?? initialFiles, savedFile)) {
+          setDirtyFiles([savedFile]);
+        }
       }
       if (savedProgress.currentBranch !== undefined) {
         setCurrentBranch(savedProgress.currentBranch);
       }
-      if (savedProgress.hasStaged !== undefined) {
-        setHasStaged(savedProgress.hasStaged);
+      if (savedProgress.branches !== undefined) {
+        setBranches(
+          Object.fromEntries(
+            Object.entries(savedProgress.branches).map(([name, state]) => [
+              name,
+              {
+                ...state,
+                commitHistory: state.commitHistory ?? [],
+              },
+            ]),
+          ),
+        );
+      } else {
+        const savedBranch = savedProgress.currentBranch ?? "main";
+        setBranches({
+          main: {
+            committedFiles: { ...initialFiles },
+            pushedFiles: { ...initialFiles },
+            hasCommitted: false,
+            hasPushed: false,
+            hasPullRequest: false,
+            commitHistory: [],
+          },
+          [savedBranch]: {
+            committedFiles: {
+              ...(savedProgress.committedFiles ?? initialFiles),
+            },
+            pushedFiles: {
+              ...(savedProgress.pushedFiles ?? initialFiles),
+            },
+            hasCommitted: savedProgress.hasCommitted ?? false,
+            hasPushed: savedProgress.hasPushed ?? false,
+            hasPullRequest: savedProgress.hasPullRequest ?? false,
+            commitHistory: savedProgress.commitHistory ?? [],
+          },
+        });
       }
+
+      setHasStaged(savedProgress.stagedFiles != null);
       if (savedProgress.hasCommitted !== undefined) {
         setHasCommitted(savedProgress.hasCommitted);
       }
@@ -424,14 +886,48 @@ ${quest.description}`;
       if (savedProgress.hasPullRequest !== undefined) {
         setHasPullRequest(savedProgress.hasPullRequest);
       }
+      setCommitHistory(
+        savedProgress.commitHistory ??
+          savedProgress.branches?.[savedProgress.currentBranch ?? "main"]
+            ?.commitHistory ??
+          [],
+      );
       if (savedProgress.missions !== undefined) {
         setMissions(savedProgress.missions);
       }
-      if (savedProgress.dialogue !== undefined) {
-        setDialogue(savedProgress.dialogue);
+      if (!savedProgress.repoInfo) {
+        setDialogue(quest.initialDialogue);
+      } else {
+        const savedMissions = savedProgress.missions ?? [];
+        const nextMission = savedMissions.find((m) => !m.completed);
+
+        if (
+          savedMissions.length === 0 ||
+          savedMissions.every((m) => !m.completed)
+        ) {
+          setDialogue(quest.repoCreatedDialogue);
+        } else if (nextMission) {
+          const messages: Record<string, string> = {
+            カイ: `続きから始めるぞ。次は「${nextMission.label}」だ。`,
+            アキ: `続きから始めよう！次は「${nextMission.label}」だよ！`,
+            レン: `次は「${nextMission.label}」だ。`,
+            ミナ: `おかえり！次は「${nextMission.label}」をやってみよう！`,
+          };
+          setDialogue(messages[quest.characterName] ?? messages["カイ"]);
+        } else if (isQuestCompleted(questId)) {
+          setDialogue(quest.clearedDialogue);
+        } else {
+          const messages: Record<string, string> = {
+            カイ: `すべてのミッションが終わっているぞ。「提出する」を押しな。`,
+            アキ: `すべてのミッションが終わっているよ！提出しよう！`,
+            レン: `全条件を達成している。提出しな。`,
+            ミナ: `全部のミッションが終わってるよ！提出しようね！`,
+          };
+          setDialogue(messages[quest.characterName] ?? messages["カイ"]);
+        }
       }
-      if (savedProgress.logs !== undefined) {
-        setLogs(savedProgress.logs);
+      if (Array.isArray(savedProgress.logs)) {
+        setRawLogs(savedProgress.logs.slice(-MAX_TERMINAL_LOGS));
       }
     }
 
@@ -440,9 +936,13 @@ ${quest.description}`;
     setIsProgressLoaded(true);
   }, [
     questId,
+    questLabel,
+    quest.characterName,
     quest.description,
     quest.initialDialogue,
     quest.initialMissions,
+    quest.repoCreatedDialogue,
+    quest.clearedDialogue,
     quest.sampleCode,
     quest.targetFile,
     quest.title,
@@ -457,12 +957,28 @@ ${quest.description}`;
       repoInfo,
       activeFile,
       files,
-      isDirty,
+      stagedFiles,
+      committedFiles,
+      pushedFiles,
+      isDirty: dirtyFiles.length > 0,
+      dirtyFiles,
       currentBranch,
+      branches: {
+        ...branches,
+        [currentBranch]: {
+          committedFiles: { ...committedFiles },
+          pushedFiles: { ...pushedFiles },
+          hasCommitted,
+          hasPushed,
+          hasPullRequest,
+          commitHistory: [...commitHistory],
+        },
+      },
       hasStaged,
       hasCommitted,
       hasPushed,
       hasPullRequest,
+      commitHistory,
       missions,
       dialogue,
       logs,
@@ -482,12 +998,17 @@ ${quest.description}`;
     repoInfo,
     activeFile,
     files,
-    isDirty,
+    stagedFiles,
+    committedFiles,
+    pushedFiles,
+    dirtyFiles,
     currentBranch,
+    branches,
     hasStaged,
     hasCommitted,
     hasPushed,
     hasPullRequest,
+    commitHistory,
     missions,
     dialogue,
     logs,
@@ -496,7 +1017,12 @@ ${quest.description}`;
 
   // ログ追加時にターミナルを自動スクロール
   useEffect(() => {
-    terminalEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const terminalEnd = terminalEndRef.current;
+    const terminal = terminalEnd?.parentElement;
+
+    if (terminal) {
+      terminal.scrollTop = terminal.scrollHeight;
+    }
   }, [logs]);
 
   const completedCount = missions.filter((m) => m.completed).length;
@@ -524,44 +1050,75 @@ ${quest.description}`;
         "gitbuddy_completed_quests",
         JSON.stringify(next),
       );
-    } catch {
-      // 保存失敗時は無視
+    } catch (error) {
+      console.error("クリア情報の保存に失敗しました:", error);
+      const storageError = new Error("クリア情報の保存に失敗しました。");
+      storageError.name = "QuestStorageError";
+      throw storageError;
     }
   };
 
   // エディタの文字変更ハンドラ
   const handleCodeChange = (newValue: string) => {
-    setFiles((prev) => ({
-      ...prev,
-      [activeFile]: newValue,
-    }));
-    setIsDirty(true);
-
-    // 第5話：コンフリクトマーカーが消えたら1つ目のミッション達成
-    if (
-      questId === "5" &&
-      activeFile === "style.css" &&
-      !newValue.includes("<<<<<<<") &&
-      !newValue.includes("=======") &&
-      !newValue.includes(">>>>>>>")
-    ) {
-      completeMissionStep(0);
+    if (!repoInfo || submissionLockRef.current || isCheckingJudge) {
+      return;
     }
 
-    // 第8話：status-error が消えて status-ok になったら2つ目のミッション達成
-    if (
-      questId === "8" &&
-      activeFile === "index.html" &&
-      !newValue.includes("status-error") &&
-      newValue.includes("status-ok")
-    ) {
-      completeMissionStep(1);
+    const nextFiles = {
+      ...files,
+      [activeFile]: newValue,
+    };
+
+    setFiles(nextFiles);
+    setDirtyFiles((prev) =>
+      prev.includes(activeFile) ? prev : [...prev, activeFile],
+    );
+
+    if (["5", "8"].includes(questId) && activeFile === quest.targetFile) {
+      const workingFixed = isQuestCodeFixed(questId, nextFiles);
+
+      const committedFixed = isQuestCodeFixed(questId, committedFiles);
+
+      const pushedFixed = isQuestCodeFixed(questId, pushedFiles);
+
+      setMissions((prev) =>
+        prev.map((m, idx) => {
+          if (questId === "5") {
+            if (idx === 0) {
+              return { ...m, completed: workingFixed };
+            }
+
+            if (idx === 1) {
+              return {
+                ...m,
+                completed: hasCommitted && committedFixed,
+              };
+            }
+          }
+
+          if (questId === "8" && idx === 1) {
+            return { ...m, completed: workingFixed };
+          }
+
+          if (idx === 2) {
+            return {
+              ...m,
+              completed: hasPushed && pushedFixed,
+            };
+          }
+
+          return m;
+        }),
+      );
     }
   };
 
   // Ctrl+S / Cmd+S 保存ハンドラ
   const handleSaveFile = () => {
-    setIsDirty(false);
+    if (!repoInfo || submissionLockRef.current || isCheckingJudge) {
+      return;
+    }
+    setDirtyFiles((prev) => prev.filter((fileName) => fileName !== activeFile));
     setLogs((prev) => [
       ...prev,
       {
@@ -575,9 +1132,34 @@ ${quest.description}`;
   // ★ ターミナルコマンド実行ハンドラ
   const handleCommandSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (submissionLockRef.current || isCheckingJudge) {
+      return;
+    }
+
     const rawCmd = commandInput.trim();
     if (!rawCmd) return;
 
+    if (!repoInfo) {
+      setDialogue(
+        characterDialogue({
+          カイ: "おいおい、まずは練習用リポジトリを作成しろ。",
+          アキ: "まって！まずは練習用リポジトリを作成しよう！",
+          レン: "先に練習用リポジトリを作成しろ。",
+          ミナ: "すとっぷ！まずは練習用リポジトリを作成してね！",
+        }),
+      );
+      setLogs((prev) => [
+        ...prev,
+        {
+          timestamp: getCurrentTime(),
+          message: "先に練習用リポジトリを作成してください。",
+          type: "error",
+        },
+      ]);
+      setCommandInput("");
+      return;
+    }
     setCommandInput("");
     const now = getCurrentTime();
 
@@ -598,17 +1180,41 @@ ${quest.description}`;
       if (questId === "1") {
         completeMissionStep(2);
       }
+      const stagedChanges = stagedFiles
+        ? getChangedFiles(committedFiles, stagedFiles)
+        : [];
+
+      const unstagedChanges = getChangedFiles(
+        stagedFiles ?? committedFiles,
+        files,
+      );
+
+      const statusMessages = [`On branch ${currentBranch}`];
+
+      if (stagedChanges.length > 0) {
+        statusMessages.push(
+          "",
+          "Changes to be committed:",
+          ...stagedChanges.map((file) => `    ${file}`),
+        );
+      }
+
+      if (unstagedChanges.length > 0) {
+        statusMessages.push(
+          "",
+          "Changes not staged for commit:",
+          ...unstagedChanges.map((file) => `    ${file}`),
+        );
+      }
+
+      if (stagedChanges.length === 0 && unstagedChanges.length === 0) {
+        statusMessages.push("nothing to commit, working tree clean");
+      }
       setLogs((prev) => [
         ...prev,
         {
           timestamp: now,
-          message: `On branch ${currentBranch} / ${
-            hasStaged
-              ? "Changes to be committed (staged)"
-              : isDirty || files[quest.targetFile] !== quest.sampleCode
-                ? "Changes not staged for commit: modified " + activeFile
-                : "nothing to commit, working tree clean"
-          }`,
+          message: statusMessages.join("\n"),
           type: "info",
         },
       ]);
@@ -616,8 +1222,8 @@ ${quest.description}`;
     }
 
     // 2. git pull / git clone
-    if (cmd.startsWith("git pull") || cmd.startsWith("git clone")) {
-      if (questId === "3") {
+    if (cmd === "git pull" || cmd === "git clone") {
+      if (questId === "3" && cmd === "git pull") {
         completeMissionStep(0);
       }
       setLogs((prev) => [
@@ -632,52 +1238,277 @@ ${quest.description}`;
     }
 
     // 3. git branch / git switch / git checkout -b
-    if (
-      cmd.startsWith("git branch ") ||
-      cmd.startsWith("git switch ") ||
-      cmd.startsWith("git checkout -b ") ||
-      cmd.startsWith("git checkout ")
-    ) {
-      const parts = rawCmd.split(/\s+/);
-      const branchName = parts[parts.length - 1];
-      if (branchName && branchName !== "main" && !branchName.startsWith("-")) {
-        setCurrentBranch(branchName);
-        if (["4", "6", "7", "9"].includes(questId)) {
-          completeMissionStep(0);
-        }
-        setLogs((prev) => [
-          ...prev,
-          {
-            timestamp: now,
-            message: `Switched to a new branch '${branchName}'`,
-            type: "success",
-          },
-        ]);
-        setDialogue(
-          `よし、ブランチ「${branchName}」に切り替わったな！次は変更をコミット＆プッシュしようぜ！`,
-        );
-      } else {
-        setLogs((prev) => [
-          ...prev,
-          {
-            timestamp: now,
-            message: `Current branch: ${currentBranch}（作業用ブランチ名を指定してください 例: git switch -c feature-1）`,
-            type: "info",
-          },
-        ]);
+    if (cmd === "git branch") {
+      const branchNames = Array.from(
+        new Set([...Object.keys(branches), currentBranch]),
+      ).sort();
+      setLogs((prev) => [
+        ...prev,
+        {
+          timestamp: now,
+          message: branchNames
+            .map((name) => (name === currentBranch ? `* ${name}` : `  ${name}`))
+            .join("\n"),
+          type: "info",
+        },
+      ]);
+      return;
+    }
+    const createMatch = rawCmd.match(
+      /^git (?:branch |switch -c |checkout -b )(\S+)$/,
+    );
+    const switchMatch = rawCmd.match(/^git (?:switch|checkout) (\S+)$/);
+    if (createMatch || switchMatch) {
+      const branchName = (createMatch ?? switchMatch)![1];
+      const shouldCreate = createMatch !== null;
+      const shouldSwitch = !rawCmd.startsWith("git branch ");
+
+      const branchExists =
+        branchName === currentBranch || Object.hasOwn(branches, branchName);
+
+      const addBranchLog = (message: string, type: QuestSyncLog["type"]) => {
+        setLogs((prev) => [...prev, { timestamp: now, message, type }]);
+      };
+      if (!isValidBranchName(branchName)) {
+        addBranchLog("使用できないブランチ名です。", "error");
+        return;
       }
+      if (shouldCreate && branchExists) {
+        addBranchLog(
+          `fatal: A branch named '${branchName}' already exists.`,
+          "error",
+        );
+        return;
+      }
+      if (!shouldCreate && !branchExists) {
+        addBranchLog(`fatal: invalid reference: ${branchName}`, "error");
+        return;
+      }
+      if (!shouldCreate && branchName === currentBranch) {
+        addBranchLog(`Already on '${branchName}'`, "info");
+        return;
+      }
+
+      const currentState: BranchState = {
+        committedFiles: { ...committedFiles },
+        pushedFiles: { ...pushedFiles },
+        hasCommitted,
+        hasPushed,
+        hasPullRequest,
+        commitHistory: [...commitHistory],
+      };
+
+      const nextState: BranchState = shouldCreate
+        ? {
+            committedFiles: { ...committedFiles },
+            pushedFiles: { ...committedFiles },
+            hasCommitted: false,
+            hasPushed: false,
+            hasPullRequest: false,
+            commitHistory: [...commitHistory],
+          }
+        : branches[branchName];
+
+      const canCarryChanges = areFilesEqual(
+        committedFiles,
+        nextState.committedFiles,
+      );
+
+      const hasLocalChanges =
+        !areFilesEqual(files, committedFiles) || stagedFiles !== null;
+
+      if (shouldSwitch && hasLocalChanges && !canCarryChanges) {
+        addBranchLog(
+          "未コミットの変更が上書きされる可能性があります。\n" +
+            "変更を残す場合：git add . → git commit を実行してください。\n" +
+            "変更を別の新規ブランチで続ける場合：git switch -c 新しいブランチ名 を実行してください。\n" +
+            "変更が不要な場合：git restore --source=HEAD --staged --worktree . で取り消せます。\n" +
+            "変更を整理してから、再度ブランチを切り替えてください。",
+          "error",
+        );
+        return;
+      }
+
+      setBranches((prev) => ({
+        ...prev,
+        [currentBranch]: currentState,
+        [branchName]: nextState,
+      }));
+      if (shouldCreate && ["4", "7", "9"].includes(questId)) {
+        completeMissionStep(0);
+      }
+      if (!shouldSwitch) {
+        addBranchLog(`ブランチ '${branchName}' を作成しました。`, "success");
+        return;
+      }
+      setCurrentBranch(branchName);
+
+      if (!canCarryChanges) {
+        setFiles({ ...nextState.committedFiles });
+        setStagedFiles(null);
+        setHasStaged(false);
+        setDirtyFiles([]);
+      }
+
+      setCommittedFiles({ ...nextState.committedFiles });
+      setPushedFiles({ ...nextState.pushedFiles });
+      setHasCommitted(nextState.hasCommitted);
+      setHasPushed(nextState.hasPushed);
+      setHasPullRequest(nextState.hasPullRequest);
+      setCommitHistory(nextState.commitHistory ?? []);
+
+      const nextFiles = canCarryChanges ? files : nextState.committedFiles;
+
+      setActiveFile(
+        Object.hasOwn(nextFiles, activeFile) ? activeFile : quest.targetFile,
+      );
+      if (["4", "6", "7", "9"].includes(questId)) {
+        setMissions((prev) =>
+          prev.map((mission, idx) => {
+            const isWorkBranch = branchName !== "main";
+
+            if (questId === "4") {
+              if (idx === 1) {
+                return {
+                  ...mission,
+                  completed: isWorkBranch && nextState.hasCommitted,
+                };
+              }
+              if (idx === 2) {
+                return {
+                  ...mission,
+                  completed: isWorkBranch && nextState.hasPushed,
+                };
+              }
+            }
+
+            if (questId === "6") {
+              return {
+                ...mission,
+                completed:
+                  isWorkBranch &&
+                  nextState.hasPushed &&
+                  (idx === 0 || nextState.hasPullRequest),
+              };
+            }
+
+            if (["7", "9"].includes(questId)) {
+              if (idx === 1) {
+                return {
+                  ...mission,
+                  completed: isWorkBranch && nextState.hasPushed,
+                };
+              }
+              if (idx === 2) {
+                return {
+                  ...mission,
+                  completed:
+                    isWorkBranch &&
+                    nextState.hasPushed &&
+                    nextState.hasPullRequest,
+                };
+              }
+            }
+
+            return mission;
+          }),
+        );
+      }
+
+      if (["2", "3", "5", "8"].includes(questId)) {
+        setMissions((prev) =>
+          prev.map((mission, idx) => {
+            if (questId === "5" || questId === "8") {
+              const workingFixed = isQuestCodeFixed(questId, nextFiles);
+              const committedFixed = isQuestCodeFixed(
+                questId,
+                nextState.committedFiles,
+              );
+
+              const pushedFixed = isQuestCodeFixed(
+                questId,
+                nextState.pushedFiles,
+              );
+              if (idx === (questId === "5" ? 0 : 1)) {
+                return { ...mission, completed: workingFixed };
+              }
+
+              if (questId === "5" && idx === 1) {
+                return {
+                  ...mission,
+                  completed: committedFixed && nextState.hasCommitted,
+                };
+              }
+
+              if (idx === 2) {
+                return {
+                  ...mission,
+                  completed: pushedFixed && nextState.hasPushed,
+                };
+              }
+
+              return mission;
+            }
+
+            if (idx === 1) {
+              return {
+                ...mission,
+                completed: nextState.hasCommitted,
+              };
+            }
+
+            if (idx === 2) {
+              return {
+                ...mission,
+                completed: nextState.hasPushed,
+              };
+            }
+
+            return mission;
+          }),
+        );
+      }
+      addBranchLog(
+        shouldCreate
+          ? `Switched to a new branch '${branchName}'`
+          : `Switched to branch '${branchName}'`,
+        "success",
+      );
+      setDialogue(
+        characterDialogue({
+          カイ: `よし、ブランチ「${branchName}」に切り替わったな。`,
+          アキ: `ブランチ「${branchName}」に切り替わったね！`,
+          レン: `ブランチ「${branchName}」に切り替えたな。`,
+          ミナ: `ブランチ「${branchName}」に切り替わったよ！`,
+        }),
+      );
       return;
     }
 
     // 4. git add
-    if (cmd.startsWith("git add")) {
-      setIsDirty(false);
+    if (cmd === "git add .") {
+      if (areFilesEqual(files, committedFiles)) {
+        setStagedFiles(null);
+        setHasStaged(false);
+        setDirtyFiles([]);
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message: "ステージングする変更がありません。",
+            type: "info",
+          },
+        ]);
+        return;
+      }
+      setStagedFiles({ ...files });
+      setDirtyFiles([]);
       setHasStaged(true);
       setLogs((prev) => [
         ...prev,
         {
           timestamp: now,
-          message: "変更をステージングエリア（index）に追加しました。",
+          message: "変更をステージングエリア(index)に追加しました。",
           type: "success",
         },
       ]);
@@ -685,8 +1516,48 @@ ${quest.description}`;
     }
 
     // 5. git commit
-    if (cmd.startsWith("git commit")) {
-      if (!hasStaged) {
+    if (cmd === "git commit" || cmd.startsWith("git commit ")) {
+      const commitMatch = rawCmd.match(
+        /^git commit -m\s+(?:"([^"]*)"|'([^']*)')$/,
+      );
+      const commitMessage = (commitMatch?.[1] ?? commitMatch?.[2] ?? "").trim();
+
+      if (!commitMatch || !commitMessage) {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message:
+              'コミットメッセージを入力してください。例: git commit -m "update"',
+            type: "error",
+          },
+        ]);
+        return;
+      }
+      if (["4", "6", "7", "9"].includes(questId) && currentBranch === "main") {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message: "作業用ブランチを作成してからコミットしてください。",
+            type: "error",
+          },
+        ]);
+        return;
+      }
+      if (questId === "3" && !missions[0]?.completed) {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message: "先に git pull を実行してください。",
+            type: "error",
+          },
+        ]);
+        return;
+      }
+
+      if (!stagedFiles || areFilesEqual(stagedFiles, committedFiles)) {
         setLogs((prev) => [
           ...prev,
           {
@@ -699,49 +1570,188 @@ ${quest.description}`;
         return;
       }
 
-      setHasStaged(false);
-      setHasCommitted(true);
-      setHasPushed(false);
-
-      if (["2", "3", "4", "5"].includes(questId)) {
-        completeMissionStep(1);
-      }
-      setLogs((prev) => [
-        ...prev,
-        {
-          timestamp: now,
-          message: `[${currentBranch} 1a2b3c4] コミットを作成しました！`,
-          type: "success",
-        },
-      ]);
-      setDialogue(
-        "コミット成功だ！次は git push でリモートリポジトリに送信しよう！",
-      );
-      return;
-    }
-
-    // 6. git push
-    if (cmd.startsWith("git push")) {
-      if (!hasCommitted || hasStaged) {
+      if (questId === "8" && !missions[0]?.completed) {
         setLogs((prev) => [
           ...prev,
           {
             timestamp: now,
             message:
-              "Everything up-to-date（プッシュする新しいコミットがありません。先に編集 → git add . → git commit を実行してください）",
+              "先に git log または git diff で不具合の原因を確認してください。",
             type: "error",
           },
         ]);
         return;
       }
+
+      if (
+        ["5", "8"].includes(questId) &&
+        !isQuestCodeFixed(questId, stagedFiles)
+      ) {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message:
+              "ステージングされたコードが正しくありません。コードを修正して、再度 git add . を実行してください。",
+            type: "error",
+          },
+        ]);
+        return;
+      }
+
+      const commitId = crypto.randomUUID().replace(/-/g, "").slice(0, 7);
+
+      const newCommit: GitCommit = {
+        id: commitId,
+        message: commitMessage,
+        timestamp: new Date().toISOString(),
+      };
+
+      setCommitHistory((prev) => [newCommit, ...prev]);
+
+      setCommittedFiles({ ...stagedFiles });
+      setStagedFiles(null);
+      setHasStaged(false);
+      setHasCommitted(true);
+      setHasPushed(false);
+
+      setMissions((prev) =>
+        prev.map((m, idx) => {
+          if (["2", "3", "4", "5"].includes(questId)) {
+            if (idx === 1) return { ...m, completed: true };
+            if (idx === 2) return { ...m, completed: false };
+          }
+          if (["6", "7", "8", "9"].includes(questId)) {
+            if (questId === "6") {
+              return { ...m, completed: false };
+            }
+            if (questId === "8" && idx === 2) {
+              return { ...m, completed: false };
+            }
+            if (["7", "9"].includes(questId) && idx >= 1) {
+              return { ...m, completed: false };
+            }
+          }
+          return m;
+        }),
+      );
+
+      setLogs((prev) => [
+        ...prev,
+        {
+          timestamp: now,
+          message: `[${currentBranch} ${commitId}] ${commitMessage}`,
+          type: "success",
+        },
+      ]);
+      setDialogue(
+        characterDialogue({
+          カイ: "コミットできたな！次はミッションを確認しろ",
+          アキ: "コミットできたね！次はミッションを確認しよう！",
+          レン: "コミットを確認した。順調だ。次のミッションを確認しな。",
+          ミナ: "コミットできたよ！次のミッションに進もう！",
+        }),
+      );
+      return;
+    }
+
+    // 6. git push
+    if (cmd === "git push") {
+      if (hasPushed) {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message: "Everything up-to-date（すでにプッシュされています。）",
+            type: "info",
+          },
+        ]);
+        return;
+      }
+
+      if (!hasCommitted) {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message:
+              "プッシュするコミットがありません。ファイルを編集し、git add . → git commit を実行してください。",
+            type: "error",
+          },
+        ]);
+        return;
+      }
+      if (["4", "6", "7", "9"].includes(questId) && currentBranch === "main") {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message:
+              "作業用ブランチを作成してから git push を実行してください。",
+            type: "error",
+          },
+        ]);
+        return;
+      }
+      if (
+        ["5", "8"].includes(questId) &&
+        !isQuestCodeFixed(questId, committedFiles)
+      ) {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message:
+              "コミットされたコードが正しく修正されていません。修正後に再度コミットしてください。",
+            type: "error",
+          },
+        ]);
+        return;
+      }
+
+      if (questId === "8" && !missions[0]?.completed) {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message: "先に不具合の原因を確認してください。",
+            type: "error",
+          },
+        ]);
+        return;
+      }
+      setPushedFiles({ ...committedFiles });
       setHasPushed(true);
 
       if (["2", "3", "4", "5", "8"].includes(questId)) {
         completeMissionStep(2);
       }
-      if (["6", "7", "9"].includes(questId)) {
+      if (questId === "6") {
         completeMissionStep(0);
+
+        if (hasPullRequest) {
+          completeMissionStep(1);
+          completeMissionStep(2);
+        }
+      }
+
+      if (["7", "9"].includes(questId)) {
         completeMissionStep(1);
+
+        if (hasPullRequest) {
+          completeMissionStep(2);
+        }
+      }
+
+      if (hasPullRequest) {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message: `既存の Pull Request を更新しました (${currentBranch} -> main)`,
+            type: "success",
+          },
+        ]);
       }
 
       setLogs((prev) => [
@@ -755,21 +1765,65 @@ ${quest.description}`;
         },
       ]);
 
-      if (["6", "7", "9"].includes(questId)) {
+      if (["6", "7", "9"].includes(questId) && hasPullRequest) {
         setDialogue(
-          "プッシュ完了！最後は gh pr create と入力して Pull Request を作成しよう！",
+          characterDialogue({
+            カイ: "追加の変更が Pull Request に反映されたぞ。右下の「▶ 提出する」を押して完了しろ。",
+            アキ: "追加の変更が Pull Request に反映されたよ！右下の「▶ 提出する」を押して完了しよう！",
+            レン: "Pull Request の更新を確認した。右下の「▶ 提出する」を押して完了しなよ。",
+            ミナ: "Pull Request が更新されたよ！右下の「▶ 提出する」を押して完了しようね！",
+          }),
+        );
+      } else if (["6", "7", "9"].includes(questId)) {
+        setDialogue(
+          characterDialogue({
+            カイ: "プッシュ完了だ。最後に gh pr create と入力して Pull Request を作成しろ。",
+            アキ: "プッシュできたね！最後に gh pr create と入力して Pull Request を作成しよう！",
+            レン: "プッシュを確認した。最後に gh pr create と入力して Pull Request を作成しろ。",
+            ミナ: "プッシュできたよ！最後に gh pr create と入力して Pull Request を作成しようね！",
+          }),
         );
       } else {
         setDialogue(
-          "リモートへのプッシュが完了したぞ！右下の「▶ 提出する」ボタンからクリア判定を受けよう！",
+          characterDialogue({
+            カイ: "リモートへのプッシュが完了したぞ。右下の「▶ 提出する」ボタンからクリア判定を受けようぜ。",
+            アキ: "リモートへのプッシュが完了したね！右下の「▶ 提出する」ボタンからクリア判定を受けよう！",
+            レン: "リモートへのプッシュが完了したな。右下の「▶ 提出する」ボタンからクリア判定を受けろ。",
+            ミナ: "リモートへのプッシュが完了したよ！右下の「▶ 提出する」ボタンからクリア判定を受けようね！",
+          }),
         );
       }
       return;
     }
 
     // 7. gh pr create (Pull Request 作成)
-    if (cmd.startsWith("gh pr create") || cmd === "pr") {
-      if (!hasPushed) {
+    if (cmd === "gh pr create" || cmd === "pr") {
+      if (currentBranch === "main") {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message:
+              "作業用ブランチに切り替えてから Pull Request を作成してください。",
+            type: "error",
+          },
+        ]);
+        return;
+      }
+
+      if (hasPullRequest) {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message: `ブランチ「${currentBranch}」の Pull Request はすでに作成されています。`,
+            type: "error",
+          },
+        ]);
+        return;
+      }
+
+      if (!hasCommitted || !hasPushed) {
         setLogs((prev) => [
           ...prev,
           {
@@ -782,39 +1836,230 @@ ${quest.description}`;
       }
 
       setHasPullRequest(true);
-      if (["6", "7", "9"].includes(questId)) {
+      if (questId === "6") {
         completeMissionStep(1);
+        completeMissionStep(2);
+      }
+      if (["7", "9"].includes(questId)) {
         completeMissionStep(2);
       }
       setLogs((prev) => [
         ...prev,
         {
           timestamp: now,
-          message: `Pull Request #1 を作成しました (${currentBranch} -> main)`,
+          message: `Pull Request を作成しました (${currentBranch} -> main)`,
           type: "success",
         },
       ]);
       setDialogue(
-        "Pull Request の作成を確認したぞ！右下の「▶ 提出する」を押して完了だ！",
+        characterDialogue({
+          カイ: "Pull Request の作成を確認したぞ。右下の「▶ 提出する」を押して完了しろ。",
+          アキ: "Pull Request の作成を確認したよ！右下の「▶ 提出する」を押して完了しよう！",
+          レン: "Pull Request の作成を確認した。右下の「▶ 提出する」を押して完了しな。",
+          ミナ: "Pull Request の作成を確認したよ！右下の「▶ 提出する」を押して完了しようね！",
+        }),
       );
       return;
     }
 
     // 8. git log / git diff
-    if (cmd.startsWith("git log") || cmd.startsWith("git diff")) {
+    if (
+      cmd === "git log" ||
+      cmd === "git diff" ||
+      cmd === "git diff --staged"
+    ) {
       if (questId === "8") {
-        completeMissionStep(0);
+        const originalCode = committedFiles[quest.targetFile] ?? "";
+
+        if (
+          !isQuestCodeFixed(questId, committedFiles) &&
+          originalCode.includes('class="status-error"')
+        ) {
+          completeMissionStep(0);
+
+          setLogs((prev) => [
+            ...prev,
+            {
+              timestamp: now,
+              message:
+                "原因を確認しました。index.html の status-error を status-ok に修正してください。",
+              type: "info",
+            },
+          ]);
+        }
       }
+
+      let message: string;
+
+      if (cmd === "git log") {
+        message =
+          commitHistory.length === 0
+            ? "記録されたコミット履歴はありません。"
+            : commitHistory
+                .map(
+                  (commit, index) =>
+                    `commit ${commit.id}${
+                      index === 0 ? ` (HEAD -> ${currentBranch})` : ""
+                    }\nDate: ${commit.timestamp}\n\n    ${commit.message}`,
+                )
+                .join("\n\n");
+      } else if (cmd === "git diff --staged") {
+        message = stagedFiles
+          ? createFileDiff(committedFiles, stagedFiles)
+          : "ステージングされた変更はありません。";
+      } else {
+        message = createFileDiff(stagedFiles ?? committedFiles, files);
+      }
+
       setLogs((prev) => [
         ...prev,
         {
           timestamp: now,
-          message: cmd.startsWith("git diff")
-            ? `- <div id="app" class="status-error">\n+ <div id="app" class="status-ok">`
-            : `commit 8f9e0d1 (HEAD -> ${currentBranch}) fix: check status`,
+          message,
           type: "info",
         },
       ]);
+      return;
+    }
+
+    // git restore
+    if (
+      cmd === "git restore ." ||
+      cmd === "git restore --staged ." ||
+      cmd === "git restore --source=head --staged --worktree ."
+    ) {
+      const restoreStaged =
+        cmd === "git restore --staged ." ||
+        cmd === "git restore --source=head --staged --worktree .";
+
+      const restoreWorking =
+        cmd === "git restore ." ||
+        cmd === "git restore --source=head --staged --worktree .";
+
+      const nextFiles = restoreWorking
+        ? {
+            ...(restoreStaged
+              ? committedFiles
+              : (stagedFiles ?? committedFiles)),
+          }
+        : files;
+
+      const nextStagedFiles = restoreStaged ? null : stagedFiles;
+
+      const hasWorkingChanges =
+        restoreWorking && !areFilesEqual(files, nextFiles);
+
+      const hasStagedChanges = restoreStaged && stagedFiles !== null;
+
+      if (!hasWorkingChanges && !hasStagedChanges) {
+        setLogs((prev) => [
+          ...prev,
+          {
+            timestamp: now,
+            message: "取り消す変更はありません。",
+            type: "info",
+          },
+        ]);
+        return;
+      }
+
+      if (hasWorkingChanges || (restoreWorking && hasStagedChanges)) {
+        const confirmed = window.confirm(
+          "未コミットの編集内容を取り消しますか？この操作は元に戻せません。",
+        );
+
+        if (!confirmed) {
+          setLogs((prev) => [
+            ...prev,
+            {
+              timestamp: now,
+              message: "変更の取り消しをキャンセルしました。",
+              type: "info",
+            },
+          ]);
+          return;
+        }
+      }
+
+      setFiles(nextFiles);
+      setStagedFiles(nextStagedFiles);
+      setHasStaged(nextStagedFiles !== null);
+
+      if (restoreWorking) {
+        setDirtyFiles([]);
+
+        if (!Object.hasOwn(nextFiles, activeFile)) {
+          setActiveFile(quest.targetFile);
+        }
+      }
+
+      if (["5", "8"].includes(questId)) {
+        const workingFixed = isQuestCodeFixed(questId, nextFiles);
+
+        const committedFixed = isQuestCodeFixed(questId, committedFiles);
+
+        const pushedFixed = isQuestCodeFixed(questId, pushedFiles);
+
+        setMissions((prev) =>
+          prev.map((mission, idx) => {
+            if (questId === "5") {
+              if (idx === 0) {
+                return {
+                  ...mission,
+                  completed: workingFixed,
+                };
+              }
+
+              if (idx === 1) {
+                return {
+                  ...mission,
+                  completed: hasCommitted && committedFixed,
+                };
+              }
+            }
+
+            if (questId === "8" && idx === 1) {
+              return {
+                ...mission,
+                completed: workingFixed,
+              };
+            }
+
+            if (idx === 2) {
+              return {
+                ...mission,
+                completed: hasPushed && pushedFixed,
+              };
+            }
+
+            return mission;
+          }),
+        );
+      }
+
+      setLogs((prev) => [
+        ...prev,
+        {
+          timestamp: now,
+          message:
+            restoreWorking && restoreStaged
+              ? "未コミットの変更とステージングを取り消しました。"
+              : restoreStaged
+                ? "ステージングを解除しました。編集内容は残っています。"
+                : "編集内容を復元しました。",
+          type: "success",
+        },
+      ]);
+
+      setDialogue(
+        characterDialogue({
+          カイ: "よし、変更を取り消したぞ。もう一度挑戦しな！",
+          アキ: "変更を取り消せたよ！もう一度やってみよう！",
+          レン: "変更を取り消した。作業を続けろ。",
+          ミナ: "元に戻せたよ！もう一度挑戦しようね！",
+        }),
+      );
+
       return;
     }
 
@@ -825,7 +2070,27 @@ ${quest.description}`;
         {
           timestamp: now,
           message:
-            '使用可能コマンド: git status / git add . / git commit -m "msg" / git push / git pull / git switch -c ブランチ名 / gh pr create',
+            "使用可能コマンド:\n" +
+            "git status\n" +
+            "git add .\n" +
+            'git commit -m "msg"\n' +
+            "git push\n" +
+            "git pull\n" +
+            "git clone\n" +
+            "git branch\n" +
+            "git branch ブランチ名\n" +
+            "git switch ブランチ名\n" +
+            "git switch -c ブランチ名\n" +
+            "git checkout ブランチ名\n" +
+            "git checkout -b ブランチ名\n" +
+            "git log\n" +
+            "git diff\n" +
+            "git diff --staged\n" +
+            "git restore .\n" +
+            "git restore --staged .\n" +
+            "git restore --source=HEAD --staged --worktree .\n" +
+            "gh pr create\n" +
+            "help",
           type: "info",
         },
       ]);
@@ -837,18 +2102,23 @@ ${quest.description}`;
       ...prev,
       {
         timestamp: now,
-        message: `コマンド '${rawCmd}' を認識しました。（ヒント: help と打つと使えるコマンド一覧が見られます）`,
-        type: "info",
+        message: `コマンド '${rawCmd}' は使用できません。（ヒント: help と入力すると使用可能なコマンドを確認できます）`,
+        type: "error",
       },
     ]);
   };
 
   // ① 練習用リポジトリの自動生成
   const handleCreateRepository = async () => {
+    if (repoInfo || isGeneratingRepo || submissionLockRef.current) {
+      return;
+    }
+
     setIsGeneratingRepo(true);
     try {
       if (USE_MOCK_API) {
         await new Promise((resolve) => setTimeout(resolve, 600));
+        if (!isMountedRef.current) return;
         const mockData = {
           owner: "gitbuddy-user",
           repo: `gitbuddy-quest-0${questId}`,
@@ -864,7 +2134,7 @@ ${quest.description}`;
           ...prev,
           {
             timestamp: getCurrentTime(),
-            message: `[DEMO] 練習用リポジトリを作成しました: ${mockData.url}`,
+            message: `[DEMO] 練習用リポジトリを作成しました: ${mockData.repo}（実際のGitHubには作成されません）`,
             type: "success",
           },
         ]);
@@ -876,14 +2146,38 @@ ${quest.description}`;
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ questId }),
       });
+      if (!isMountedRef.current) return;
 
       if (!res.ok) {
         throw new Error("リポジトリの自動生成に失敗しました");
       }
 
       const data = await res.json();
-      setRepoInfo(data);
-      completeMissionStep(0);
+      if (!isMountedRef.current) return;
+
+      if (
+        !data ||
+        typeof data.owner !== "string" ||
+        typeof data.repo !== "string" ||
+        typeof data.url !== "string" ||
+        !/^[a-zA-Z0-9-]+$/.test(data.owner) ||
+        !/^[a-zA-Z0-9._-]+$/.test(data.repo) ||
+        data.repo === "." ||
+        data.repo === ".." ||
+        data.url !== `https://github.com/${data.owner}/${data.repo}`
+      ) {
+        throw new Error("リポジトリ生成APIの返却データが正しくありません。");
+      }
+
+      setRepoInfo({
+        owner: data.owner,
+        repo: data.repo,
+        url: data.url,
+      });
+      if (["1", "2"].includes(questId)) {
+        completeMissionStep(0);
+        if (questId === "1") completeMissionStep(1);
+      }
       setDialogue(quest.repoCreatedDialogue);
       setLogs((prev) => [
         ...prev,
@@ -894,6 +2188,8 @@ ${quest.description}`;
         },
       ]);
     } catch (error) {
+      if (!isMountedRef.current) return;
+
       setLogs((prev) => [
         ...prev,
         {
@@ -904,24 +2200,80 @@ ${quest.description}`;
         },
       ]);
     } finally {
-      setIsGeneratingRepo(false);
+      if (isMountedRef.current) {
+        setIsGeneratingRepo(false);
+      }
     }
   };
 
   // ② クリア判定の実行
   const handleCheckSubmission = async () => {
+    if (submissionLockRef.current || isCheckingJudge || isGeneratingRepo) {
+      return;
+    }
+
     if (!repoInfo) {
       setDialogue(
-        "おいおい、まずは左のボタンから練習用リポジトリを作らないと判定できないぜ？",
+        characterDialogue({
+          カイ: "おいおい、まずは左のボタンから練習用リポジトリを作らないと判定できないぞ",
+          アキ: "まって！まずは左のボタンから練習用リポジトリを作らないと判定できないよ！",
+          レン: "少し待ちなよ。まずは左のボタンから練習用リポジトリを作らないと判定できないよ。",
+          ミナ: "すとっぷ！まずは左のボタンから練習用リポジトリを作らないと判定できないよ！",
+        }),
       );
       return;
     }
 
+    submissionLockRef.current = true;
     setIsCheckingJudge(true);
+
+    let isCleared = false;
     try {
       if (USE_MOCK_API) {
         await new Promise((resolve) => setTimeout(resolve, 800));
-        setMissions((prev) => prev.map((m) => ({ ...m, completed: true })));
+        if (!isMountedRef.current) return;
+        if (
+          missions.length !== quest.initialMissions.length ||
+          missions.some(
+            (mission, index) =>
+              mission.id !== `m-${index}` ||
+              mission.label !== quest.initialMissions[index] ||
+              typeof mission.completed !== "boolean",
+          )
+        ) {
+          setLogs((prev) => [
+            ...prev,
+            {
+              timestamp: getCurrentTime(),
+              message:
+                "ミッション情報が正しくありません。画面を再読み込みしてください。",
+              type: "error",
+            },
+          ]);
+          return;
+        }
+
+        const firstFailed = missions.find((m) => !m.completed);
+        if (firstFailed) {
+          setDialogue(
+            characterDialogue({
+              カイ: `まだ終わっていない条件があるぞ。「${firstFailed.label}」を確認しな。`,
+              アキ: `まだ終わっていない条件があるよ！「${firstFailed.label}」を確認しよう！`,
+              レン: `まだ終わっていない条件があるから「${firstFailed.label}」を確認しなよ。`,
+              ミナ: `まだ終わっていない条件があるね！「${firstFailed.label}」を確認しよう！`,
+            }),
+          );
+          setLogs((prev) => [
+            ...prev,
+            {
+              timestamp: getCurrentTime(),
+              message: `未達成: ${firstFailed.label}`,
+              type: "error",
+            },
+          ]);
+          return;
+        }
+        markQuestAsCompleted(questId);
         setDialogue(quest.clearedDialogue);
         setLogs((prev) => [
           ...prev,
@@ -931,8 +2283,8 @@ ${quest.description}`;
             type: "success",
           },
         ]);
-        markQuestAsCompleted(questId);
-        setTimeout(() => {
+        isCleared = true;
+        clearTimerRef.current = window.setTimeout(() => {
           router.push(`/quest/${questId}/clear`);
         }, 1200);
         return;
@@ -947,24 +2299,56 @@ ${quest.description}`;
           repo: repoInfo.repo,
         }),
       });
+      if (!isMountedRef.current) return;
 
       if (!res.ok) {
         const errData = await res.json();
-        setDialogue(`確認中にエラーが出たみたいだ：${errData.message}`);
+        if (!isMountedRef.current) return;
+
+        setDialogue(
+          characterDialogue({
+            カイ: `確認中にエラーが出たみたいだぞ：${errData.message}`,
+            アキ: `確認中にエラーが出たみたいだね！：${errData.message}`,
+            レン: `確認中にエラーが出たみたいだ：${errData.message}`,
+            ミナ: `確認中にエラーが出たみたいだよ！：${errData.message}`,
+          }),
+        );
         return;
       }
 
       const result: QuestCheckResult = await res.json();
+      if (!isMountedRef.current) return;
 
-      setMissions(
-        result.checks.map((check, idx) => ({
-          id: `check-${idx}`,
-          label: check.message,
-          completed: check.passed,
-        })),
-      );
+      if (
+        !result ||
+        result.questId !== questId ||
+        typeof result.passed !== "boolean" ||
+        !Array.isArray(result.checks) ||
+        result.checks.length === 0 ||
+        !result.checks.every(
+          (check) =>
+            check &&
+            typeof check.type === "string" &&
+            typeof check.message === "string" &&
+            typeof check.passed === "boolean",
+        ) ||
+        result.passed !== result.checks.every((check) => check.passed)
+      ) {
+        throw new Error("クリア判定APIの返却データが正しくありません。");
+      }
 
       if (result.passed) {
+        setMissions(
+          quest.initialMissions.map((label, idx) => ({
+            id: `m-${idx}`,
+            label,
+            completed: true,
+          })),
+        );
+      }
+
+      if (result.passed) {
+        markQuestAsCompleted(questId);
         setDialogue(quest.clearedDialogue);
         setLogs((prev) => [
           ...prev,
@@ -974,15 +2358,20 @@ ${quest.description}`;
             type: "success",
           },
         ]);
-        markQuestAsCompleted(questId);
-        setTimeout(() => {
+        isCleared = true;
+        clearTimerRef.current = window.setTimeout(() => {
           router.push(`/quest/${questId}/clear`);
         }, 1200);
       } else {
         const firstFailed = result.checks.find((c) => !c.passed);
         if (firstFailed) {
           setDialogue(
-            `まだ終わっていない条件があるぜ。「${firstFailed.message}」を確認しな！`,
+            characterDialogue({
+              カイ: `まだ終わっていない条件があるぞ。「${firstFailed.message}」を確認しな。`,
+              アキ: `まだ終わっていない条件があるよ！「${firstFailed.message}」を確認しよう！`,
+              レン: `まだ終わっていない条件があるから「${firstFailed.message}」を確認しなよ。`,
+              ミナ: `まだ終わっていない条件があるね！「${firstFailed.message}」を確認しよ！`,
+            }),
           );
           setLogs((prev) => [
             ...prev,
@@ -995,14 +2384,35 @@ ${quest.description}`;
         }
       }
     } catch (error) {
+      if (!isMountedRef.current) return;
+
       const errorMessage =
         error instanceof Error
           ? error.message
           : "クリア判定中に予期しないエラーが発生しました。";
 
-      setDialogue(
-        "クリア判定に失敗したみたいだ。通信環境を確認して、もう一度試してくれ！",
-      );
+      const isStorageError =
+        error instanceof Error && error.name === "QuestStorageError";
+
+      if (isStorageError) {
+        setDialogue(
+          characterDialogue({
+            カイ: "達成条件は満たしているぞ。ただ、クリア情報を保存できなかったみたいだな。ブラウザの設定や空き容量を確認して、もう一度提出しろ。",
+            アキ: "達成条件は満たしているよ！クリア情報を保存できなかったみたいだね。ブラウザの設定や空き容量を確認して、もう一度提出しよう！",
+            レン: "達成条件は満たしている。保存に失敗した。ブラウザの設定や空き容量を確認して、再提出しな。",
+            ミナ: "達成条件は満たしているよ！でも、クリア情報を保存できなかったみたい。ブラウザの設定や空き容量を確認して、もう一度提出しようね！",
+          }),
+        );
+      } else {
+        setDialogue(
+          characterDialogue({
+            カイ: "クリア判定に失敗したみたいだな。通信環境を確認して、もう一度試してくれ。",
+            アキ: "クリア判定に失敗したみたいだね！通信環境を確認して、もう一度試してくれ！",
+            レン: "クリア判定に失敗した。通信環境を確認して、もう一度試してみな。",
+            ミナ: "クリア判定に失敗したみたいだね！通信環境を確認して、もう一度試してみよう！",
+          }),
+        );
+      }
 
       setLogs((prev) => [
         ...prev,
@@ -1013,7 +2423,13 @@ ${quest.description}`;
         },
       ]);
     } finally {
-      setIsCheckingJudge(false);
+      if (!isCleared) {
+        submissionLockRef.current = false;
+
+        if (isMountedRef.current) {
+          setIsCheckingJudge(false);
+        }
+      }
     }
   };
 
@@ -1023,7 +2439,7 @@ ${quest.description}`;
   return (
     <div className="quest-play-wrapper">
       {/* 共通Layoutのヘッダーだけを残し、左側の縦長サイドバー（aside）を非表示にする */}
-      <style jsx global>{`
+      <style>{`
         .quest-play-wrapper aside {
           display: none !important;
         }
@@ -1086,7 +2502,7 @@ ${quest.description}`;
               href={`/quest/${questId}`}
               className="hover:underline hover:text-blue-700 transition"
             >
-              {questId === "9" ? "Final Quest" : `Quest 0${questId}`}
+              {questLabel}
             </Link>
           </nav>
 
@@ -1115,7 +2531,7 @@ ${quest.description}`;
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-gradient-to-r from-[#5a94f8] to-[#74a8ff] text-white text-xs font-extrabold tracking-wide shadow-[0_3px_10px_rgba(74,132,240,0.35)] border border-white/50">
                       <span>🚩</span>
-                      {questId === "9" ? "Final Quest" : `Quest 0${questId}`}
+                      {questLabel}
                     </span>
 
                     <button
@@ -1149,7 +2565,9 @@ ${quest.description}`;
                   <div className="mt-4 space-y-2.5">
                     <button
                       onClick={handleCreateRepository}
-                      disabled={isGeneratingRepo || !!repoInfo}
+                      disabled={
+                        isGeneratingRepo || !!repoInfo || isCheckingJudge
+                      }
                       className={`w-full py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition shadow-sm ${
                         repoInfo
                           ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default"
@@ -1166,19 +2584,28 @@ ${quest.description}`;
                     </button>
 
                     <a
-                      href={repoInfo?.url || "#"}
+                      href={
+                        !USE_MOCK_API && repoInfo ? repoInfo.url : undefined
+                      }
                       target="_blank"
                       rel="noopener noreferrer"
+                      aria-disabled={USE_MOCK_API || !repoInfo}
                       onClick={(e) => {
-                        if (!repoInfo) e.preventDefault();
+                        if (USE_MOCK_API || !repoInfo) {
+                          e.preventDefault();
+                        }
                       }}
                       className={`w-full py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border transition ${
-                        repoInfo
+                        !USE_MOCK_API && repoInfo
                           ? "bg-white hover:bg-blue-50 text-blue-700 border-blue-300 shadow-sm"
                           : "bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed"
                       }`}
                     >
-                      <span>② GitHubでリポジトリを開く ↗</span>
+                      <span>
+                        {USE_MOCK_API
+                          ? "② GitHubで開く（デモモード）"
+                          : "② GitHubでリポジトリを開く ↗"}
+                      </span>
                     </a>
                   </div>
                 </div>
@@ -1199,7 +2626,8 @@ ${quest.description}`;
                   <button
                     type="button"
                     onClick={handleSaveFile}
-                    className="hover:text-white transition"
+                    disabled={isCheckingJudge || !repoInfo}
+                    className="hover:text-white transition disabled:opacity-50 disabled:cursor-not-allowed"
                     title="ファイルを保存 (Ctrl+S)"
                   >
                     ファイル(F)
@@ -1216,22 +2644,35 @@ ${quest.description}`;
                     <button
                       type="button"
                       onClick={handleSaveFile}
-                      className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold transition"
+                      disabled={isCheckingJudge || !repoInfo}
+                      className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold transition disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       保存 (Ctrl+S)
                     </button>
                   )}
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      repoInfo ? "bg-emerald-400 animate-pulse" : "bg-slate-400"
+                      isCheckingJudge
+                        ? "bg-amber-400"
+                        : repoInfo
+                          ? "bg-emerald-400 animate-pulse"
+                          : "bg-slate-400"
                     }`}
                   />
                   <span
                     className={`font-bold text-[10px] ${
-                      repoInfo ? "text-emerald-400" : "text-slate-400"
+                      isCheckingJudge
+                        ? "text-amber-400"
+                        : repoInfo
+                          ? "text-emerald-400"
+                          : "text-slate-400"
                     }`}
                   >
-                    {repoInfo ? "同期中" : "編集可能"}
+                    {isCheckingJudge
+                      ? "判定中"
+                      : repoInfo
+                        ? "編集可能"
+                        : "リポジトリ未作成"}
                   </span>
                 </div>
               </div>
@@ -1269,6 +2710,11 @@ ${quest.description}`;
                               {fileName.endsWith(".md") ? "#" : "<>"}
                             </span>
                             <span className="truncate">{fileName}</span>
+                            {dirtyFiles.includes(fileName) && (
+                              <span className="ml-auto shrink-0 text-slate-400">
+                                ●
+                              </span>
+                            )}{" "}
                           </button>
                         </li>
                       );
@@ -1289,24 +2735,36 @@ ${quest.description}`;
                       </span>
                     </div>
                     <span className="text-[10px] text-slate-400 pr-3">
-                      クリックしてコードを直接編集できます
+                      {isCheckingJudge
+                        ? "クリア判定中は編集できません"
+                        : repoInfo
+                          ? "クリックしてコードを直接編集できます"
+                          : "練習用リポジトリを作成すると編集できます"}
                     </span>
                   </div>
 
                   {/* 行番号 ＋ テキストエリア */}
                   <div className="flex-1 flex overflow-hidden font-mono text-xs relative">
                     <div
+                      key={`lines-${activeFile}`}
                       aria-hidden="true"
-                      className="w-10 py-3.5 pr-2 text-right text-slate-500 select-none bg-[#1e1e1e] border-r border-[#2b2b2b] leading-relaxed overflow-hidden"
+                      className="w-10 shrink-0 py-3.5 pr-2 text-right text-slate-500 select-none bg-[#1e1e1e] border-r border-[#2b2b2b] leading-relaxed overflow-hidden"
                     >
-                      {Array.from({ length: Math.max(lineCount, 12) }).map(
-                        (_, i) => (
-                          <div key={i}>{i + 1}</div>
-                        ),
-                      )}
+                      {Array.from({ length: lineCount }).map((_, i) => (
+                        <div key={i}>{i + 1}</div>
+                      ))}
                     </div>
                     <textarea
+                      key={`editor-${activeFile}`}
                       value={currentCode}
+                      readOnly={!repoInfo || isCheckingJudge}
+                      onScroll={(e) => {
+                        const lineNumbers =
+                          e.currentTarget.previousElementSibling;
+                        if (lineNumbers instanceof HTMLElement) {
+                          lineNumbers.scrollTop = e.currentTarget.scrollTop;
+                        }
+                      }}
                       onChange={(e) => handleCodeChange(e.target.value)}
                       onKeyDown={(e) => {
                         if ((e.ctrlKey || e.metaKey) && e.key === "s") {
@@ -1315,8 +2773,9 @@ ${quest.description}`;
                         }
                       }}
                       spellCheck={false}
+                      wrap="off"
                       aria-label="コードエディタ"
-                      className="flex-1 bg-[#1e1e1e] text-sky-200 p-3.5 leading-relaxed resize-none focus:outline-none selection:bg-blue-500/40"
+                      className="flex-1 min-w-0 bg-[#1e1e1e] text-sky-200 p-3.5 leading-relaxed resize-none overflow-auto focus:outline-none selection:bg-blue-500/40"
                     />
                   </div>
                 </div>
@@ -1349,7 +2808,7 @@ ${quest.description}`;
                         </span>
                       )}
                       <span
-                        className={
+                        className={`min-w-0 whitespace-pre-wrap break-words ${
                           log.type === "success"
                             ? "text-emerald-400"
                             : log.type === "error"
@@ -1357,7 +2816,7 @@ ${quest.description}`;
                               : log.type === "command"
                                 ? "text-amber-300 font-semibold"
                                 : "text-slate-300"
-                        }
+                        }`}
                       >
                         {log.message}
                       </span>
@@ -1374,6 +2833,7 @@ ${quest.description}`;
                     </span>
                     <input
                       ref={terminalInputRef}
+                      disabled={isCheckingJudge}
                       type="text"
                       value={commandInput}
                       onChange={(e) => setCommandInput(e.target.value)}
@@ -1388,10 +2848,16 @@ ${quest.description}`;
               {/* VS Code ステータスバー */}
               <div className="h-5 bg-[#007acc] px-3 flex items-center justify-between text-[10px] text-white font-medium select-none shrink-0">
                 <div className="flex items-center gap-3">
-                  <span>⑂ {currentBranch}*</span>
+                  <span>
+                    ⑂ {currentBranch}
+                    {!areFilesEqual(files, committedFiles) ||
+                    stagedFiles !== null
+                      ? "*"
+                      : ""}
+                  </span>
                   <span>
                     {hasPullRequest
-                      ? "PR #1 Open"
+                      ? "PR Open"
                       : hasPushed
                         ? "✓ Pushed"
                         : "⊗ 0 ⚠ 0"}
@@ -1422,7 +2888,11 @@ ${quest.description}`;
                   <div
                     className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-500"
                     style={{
-                      width: `${(completedCount / missions.length) * 100}%`,
+                      width: `${
+                        missions.length > 0
+                          ? (completedCount / missions.length) * 100
+                          : 0
+                      }%`,
                     }}
                   />
                 </div>
@@ -1455,6 +2925,7 @@ ${quest.description}`;
               {/* ヒントページへ遷移 */}
               <button
                 onClick={() => router.push(`/quest/${questId}/hint`)}
+                disabled={isCheckingJudge}
                 className="bg-white/95 hover:bg-white backdrop-blur rounded-2xl px-4 py-3 shadow-[0_6px_20px_rgba(59,130,246,0.08)] border border-blue-100/90 flex items-center justify-between transition group shrink-0"
               >
                 <div className="flex items-center gap-3">
@@ -1498,7 +2969,7 @@ ${quest.description}`;
             <div className="flex flex-col items-end self-end md:self-center">
               <button
                 onClick={handleCheckSubmission}
-                disabled={isCheckingJudge}
+                disabled={isCheckingJudge || isGeneratingRepo}
                 className="px-7 py-3 rounded-full bg-gradient-to-r from-[#5a94f8] to-[#3b76f6] hover:from-[#4884ec] hover:to-[#2b65e6] text-white font-extrabold text-sm shadow-[0_6px_16px_rgba(59,118,246,0.38)] border border-white/40 flex items-center gap-2 transition disabled:opacity-60"
               >
                 {isCheckingJudge ? (

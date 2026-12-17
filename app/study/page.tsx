@@ -4,18 +4,19 @@ import Link from "next/link";
 import { useState } from "react";
 import { Layout } from "../../components/Layout";
 
-type Category = "GitHub" | "ターミナル" | "Gitコマンド" | "その他";
+type Category = "すべて" | "GitHub" | "ターミナル" | "Gitコマンド" | "その他";
 
 type Term = {
   id: string;
   name: string;
-  category: Category;
+  category: Exclude<Category, "すべて">;
   description: string;
   points: string[];
   relatedIds: string[];
 };
 
 const CATEGORIES: Category[] = [
+  "すべて",
   "GitHub",
   "ターミナル",
   "Gitコマンド",
@@ -23,6 +24,7 @@ const CATEGORIES: Category[] = [
 ];
 
 const TERMS: Term[] = [
+  // ===== GitHub =====
   {
     id: "github",
     name: "GitHub",
@@ -34,7 +36,7 @@ const TERMS: Term[] = [
       "プルリクエストで変更を提案できる",
       "学習や開発に幅広く使われている",
     ],
-    relatedIds: ["repository", "pr", "issue"],
+    relatedIds: ["repository", "pr", "issue", "github-flow"],
   },
   {
     id: "repository",
@@ -46,7 +48,33 @@ const TERMS: Term[] = [
       "自分のPCにある「ローカルリポジトリ」と、GitHub上の「リモートリポジトリ」がある",
       "プロジェクトごとに1つのリポジトリを作るのが基本",
     ],
-    relatedIds: ["github", "commit", "fork"],
+    relatedIds: ["github", "local-remote", "commit", "fork"],
+  },
+  {
+    id: "local-remote",
+    name: "ローカル / リモート",
+    category: "GitHub",
+    description:
+      "自分のPC内にある作業環境が「ローカル」、GitHubなどインターネット上にある共有の保管庫が「リモート」です。",
+    points: [
+      "編集やコミットはローカルリポジトリで行う",
+      "チームに共有するには git push でリモートへ送信する",
+      "最新の変更を受け取るには git pull でリモートから取得する",
+    ],
+    relatedIds: ["repository", "cmd-push", "cmd-pull"],
+  },
+  {
+    id: "staging",
+    name: "ステージング（index）",
+    category: "GitHub",
+    description:
+      "編集したファイルのうち、「次のコミットに含める変更」を一時的に置いておく準備エリアのことです。",
+    points: [
+      "git add . で変更をステージングエリアへ追加する",
+      "コミットする前に git diff --staged で内容を確認できる",
+      "取り消したいときは git restore --staged . を使う",
+    ],
+    relatedIds: ["cmd-add", "commit", "cmd-restore"],
   },
   {
     id: "commit",
@@ -58,7 +86,43 @@ const TERMS: Term[] = [
       "セーブポイントを作るイメージで記録を残せる",
       "「何を変更したか」のメッセージを添えて記録する",
     ],
-    relatedIds: ["repository", "branch"],
+    relatedIds: ["repository", "staging", "cmd-commit", "branch"],
+  },
+  {
+    id: "branch",
+    name: "ブランチ",
+    category: "GitHub",
+    description:
+      "開発の履歴を枝分かれさせて、本番用のコードに影響を与えずに作業するための仕組みです。",
+    points: [
+      "機能追加や修正ごとにブランチを分けて並行作業できる",
+      "作業が終わったら元のブランチへ合流（マージ）させる",
+    ],
+    relatedIds: ["other-main", "cmd-branch", "cmd-switch", "merge"],
+  },
+  {
+    id: "merge",
+    name: "マージ",
+    category: "GitHub",
+    description:
+      "枝分かれさせたブランチでの作業内容を、別のブランチに統合（合流）させることです。",
+    points: [
+      "プルリクエストが承認された後に行うのが一般的",
+      "同じ箇所を複数人が編集していると競合（コンフリクト）が起きることがある",
+    ],
+    relatedIds: ["branch", "pr", "conflict"],
+  },
+  {
+    id: "conflict",
+    name: "コンフリクト（競合）",
+    category: "GitHub",
+    description:
+      "複数人が同じファイルの同じ箇所を別々に変更してしまい、Gitが自動で合流できなくなった状態です。",
+    points: [
+      "エディタ内に <<<<<<< / ======= / >>>>>>> のマーカーが表示される",
+      "不要なマーカーを消して正しいコードに統合し、再度コミット・プッシュする",
+    ],
+    relatedIds: ["other-conflict-marker", "merge", "cmd-commit"],
   },
   {
     id: "pr",
@@ -69,8 +133,33 @@ const TERMS: Term[] = [
     points: [
       "取り込む前に他のメンバーにコードを確認（レビュー）してもらえる",
       "チーム開発でのバグやミスを防ぐために使われる",
+      "ターミナルからは gh pr create で作成できる",
     ],
-    relatedIds: ["github", "branch", "merge"],
+    relatedIds: ["github", "branch", "merge", "terminal-gh-pr", "lgtm"],
+  },
+  {
+    id: "github-flow",
+    name: "GitHub Flow",
+    category: "GitHub",
+    description:
+      "チーム開発でよく使われる、シンプルで安全な開発フロー（手順）のことです。",
+    points: [
+      "① 作業用ブランチを作成 → ② 編集＆コミット・プッシュ → ③ Pull Request作成 の流れで進める",
+      "mainブランチを常に動作する安全な状態に保つために使われる",
+    ],
+    relatedIds: ["other-main", "branch", "cmd-push", "pr"],
+  },
+  {
+    id: "lgtm",
+    name: "LGTM",
+    category: "GitHub",
+    description:
+      "「Looks Good To Me（私には問題なく見えます）」の略で、コードレビューで承認するときに使う言葉です。",
+    points: [
+      "Pull Requestのコメントなどでよく使われる",
+      "LGTMが出たら安心してマージへ進める合図になる",
+    ],
+    relatedIds: ["pr", "merge"],
   },
   {
     id: "issue",
@@ -85,30 +174,6 @@ const TERMS: Term[] = [
     relatedIds: ["github", "pr"],
   },
   {
-    id: "branch",
-    name: "ブランチ",
-    category: "GitHub",
-    description:
-      "開発の履歴を枝分かれさせて、本番用のコードに影響を与えずに作業するための仕組みです。",
-    points: [
-      "機能追加や修正ごとにブランチを分けて並行作業できる",
-      "作業が終わったら元のブランチへ合流（マージ）させる",
-    ],
-    relatedIds: ["commit", "merge", "pr"],
-  },
-  {
-    id: "merge",
-    name: "マージ",
-    category: "GitHub",
-    description:
-      "枝分かれさせたブランチでの作業内容を、別のブランチに統合（合流）させることです。",
-    points: [
-      "プルリクエストが承認された後に行うのが一般的",
-      "同じ箇所を複数人が編集していると競合（コンフリクト）が起きることがある",
-    ],
-    relatedIds: ["branch", "pr"],
-  },
-  {
     id: "fork",
     name: "フォーク",
     category: "GitHub",
@@ -120,22 +185,224 @@ const TERMS: Term[] = [
     ],
     relatedIds: ["github", "repository"],
   },
+
+  // ===== ターミナル =====
   {
     id: "terminal-cd",
     name: "cd（ディレクトリ移動）",
     category: "ターミナル",
     description: "作業するフォルダ（ディレクトリ）を移動するコマンドです。",
     points: ["cd フォルダ名 で中に入る", "cd .. で1つ上の階層に戻る"],
-    relatedIds: ["cmd-push"],
+    relatedIds: ["cmd-status", "cmd-push"],
+  },
+  {
+    id: "terminal-gh-pr",
+    name: "gh pr create",
+    category: "ターミナル",
+    description:
+      "GitHub CLI を使って、ターミナルから直接 Pull Request を作成するコマンドです。",
+    points: [
+      "先に作業用ブランチで git push を完了させておく必要がある",
+      "GitHubの画面を開かなくてもPRを作成できて便利",
+    ],
+    relatedIds: ["pr", "cmd-push", "github-flow"],
+  },
+  {
+    id: "terminal-help",
+    name: "help",
+    category: "ターミナル",
+    description:
+      "クエスト内のターミナルで使えるコマンド一覧を表示するコマンドです。",
+    points: [
+      "打ちたいコマンドを忘れたときにすぐ確認できる",
+      "git status や git push などの基本コマンドが一覧で表示される",
+    ],
+    relatedIds: ["cmd-status", "cmd-add", "cmd-commit", "cmd-push"],
+  },
+
+  // ===== Gitコマンド =====
+  {
+    id: "cmd-status",
+    name: "git status",
+    category: "Gitコマンド",
+    description:
+      "現在のブランチ名や、編集されたファイル・ステージング済みファイルの状態を確認するコマンドです。",
+    points: [
+      "変更がないときは「nothing to commit, working tree clean」と表示される",
+      "コミット前や迷ったときにまず実行すると状況がわかる",
+    ],
+    relatedIds: ["cmd-add", "cmd-diff", "staging"],
+  },
+  {
+    id: "cmd-add",
+    name: "git add .",
+    category: "Gitコマンド",
+    description:
+      "編集したファイルをステージングエリア（index）に追加し、次のコミット対象にするコマンドです。",
+    points: [
+      "末尾の「.」はすべての変更をまとめて追加するという意味",
+      "git commit する前に必ず実行する",
+    ],
+    relatedIds: ["staging", "cmd-commit", "cmd-status"],
+  },
+  {
+    id: "cmd-commit",
+    name: "git commit -m",
+    category: "Gitコマンド",
+    description:
+      "ステージングされた変更にメッセージを添えて、ローカルリポジトリへ記録するコマンドです。",
+    points: [
+      '例：git commit -m "update" のように二重引用符でメッセージを書く',
+      "ステージングされた変更がないとエラーになる",
+    ],
+    relatedIds: ["commit", "cmd-add", "cmd-push", "cmd-log"],
   },
   {
     id: "cmd-push",
     name: "git push",
     category: "Gitコマンド",
     description:
-      "ローカルでコミットした変更をGitHubへアップロードするコマンドです。",
-    points: ["チームメンバーと変更を共有するために必須の操作"],
-    relatedIds: ["commit", "github"],
+      "ローカルでコミットした変更をGitHub（リモートリポジトリ）へアップロードするコマンドです。",
+    points: [
+      "チームメンバーと変更を共有するために必須の操作",
+      "プッシュする新しいコミットがないと「Everything up-to-date」と表示される",
+    ],
+    relatedIds: ["commit", "local-remote", "terminal-gh-pr"],
+  },
+  {
+    id: "cmd-pull",
+    name: "git pull",
+    category: "Gitコマンド",
+    description:
+      "GitHub（リモートリポジトリ）にある最新の変更を、自分のPC（ローカル）へ取り込むコマンドです。",
+    points: [
+      "チーム開発で作業を始める前に最新状態へ同期するときに使う",
+      "すでに最新のときは「Already up to date」と表示される",
+    ],
+    relatedIds: ["local-remote", "cmd-push", "cmd-clone"],
+  },
+  {
+    id: "cmd-clone",
+    name: "git clone",
+    category: "Gitコマンド",
+    description:
+      "GitHub上にあるリモートリポジトリを、自分のPCに丸ごとダウンロード（複製）するコマンドです。",
+    points: [
+      "チーム開発を始めるときに最初に1回実行する",
+      "ファイルの履歴やブランチごとまとめて手元に持ってくることができる",
+    ],
+    relatedIds: ["repository", "local-remote", "cmd-pull"],
+  },
+  {
+    id: "cmd-branch",
+    name: "git branch",
+    category: "Gitコマンド",
+    description:
+      "ブランチの一覧を確認したり、新しいブランチを作成したりするコマンドです。",
+    points: [
+      "git branch だけで一覧表示（現在のブランチに * が付く）",
+      "git branch ブランチ名 で新しいブランチを作成できる",
+    ],
+    relatedIds: ["branch", "cmd-switch", "other-main"],
+  },
+  {
+    id: "cmd-switch",
+    name: "git switch",
+    category: "Gitコマンド",
+    description:
+      "作業するブランチを切り替えたり、新規ブランチを作成して同時に移動したりするコマンドです。",
+    points: [
+      "git switch -c feature-a で新しいブランチを作って移動できる",
+      "git switch main で既存のブランチへ切り替えられる",
+    ],
+    relatedIds: ["branch", "cmd-branch", "cmd-checkout"],
+  },
+  {
+    id: "cmd-checkout",
+    name: "git checkout",
+    category: "Gitコマンド",
+    description:
+      "ブランチを切り替えたり作成したりするコマンドです。現在は git switch を使うのが主流ですが、現場でもよく使われます。",
+    points: [
+      "git checkout -b ブランチ名 で新規ブランチを作成して移動できる",
+      "git switch と同じくブランチ切り替えに使える",
+    ],
+    relatedIds: ["branch", "cmd-switch"],
+  },
+  {
+    id: "cmd-log",
+    name: "git log",
+    category: "Gitコマンド",
+    description: "これまでのコミット履歴を一覧で確認するコマンドです。",
+    points: [
+      "コミットID・日時・メッセージ・現在のHEAD位置を確認できる",
+      "エラーが起きたときに過去の変更を追うのにも役立つ",
+    ],
+    relatedIds: ["commit", "other-head", "cmd-diff"],
+  },
+  {
+    id: "cmd-diff",
+    name: "git diff",
+    category: "Gitコマンド",
+    description:
+      "ファイルの「変更前」と「変更後」の差分（どこを書き換えたか）を確認するコマンドです。",
+    points: [
+      "削除された行は「-」、追加された行は「+」で表示される",
+      "git diff --staged でステージング済みの差分を確認できる",
+    ],
+    relatedIds: ["cmd-status", "cmd-log", "staging"],
+  },
+  {
+    id: "cmd-restore",
+    name: "git restore",
+    category: "Gitコマンド",
+    description:
+      "まだコミットしていない編集内容や、ステージングを取り消して元の状態に戻すコマンドです。",
+    points: [
+      "git restore . で作業ツリーの未コミット変更を元に戻せる",
+      "git restore --staged . で編集内容は残したままステージングだけ解除できる",
+      "git restore --source=HEAD --staged --worktree . で両方まとめて取り消せる",
+    ],
+    relatedIds: ["staging", "other-head", "cmd-status"],
+  },
+
+  // ===== その他 =====
+  {
+    id: "other-main",
+    name: "mainブランチ",
+    category: "その他",
+    description:
+      "リポジトリの基準となるメインのブランチです。本番で動く安全なコードを保つ場所として扱われます。",
+    points: [
+      "全員が直接 main にプッシュすると作業が衝突しやすくなる",
+      "作業用ブランチを切ってから Pull Request で合流させるのが基本",
+    ],
+    relatedIds: ["branch", "github-flow", "pr"],
+  },
+  {
+    id: "other-head",
+    name: "HEAD",
+    category: "その他",
+    description:
+      "「今自分がどのブランチ・どのコミットの上にいるか」を示す目印（ポインタ）のことです。",
+    points: [
+      "git log の出力で「HEAD -> ブランチ名」のように表示される",
+      "コンフリクト時には現在のブランチ側のコードを示す目印にもなる",
+    ],
+    relatedIds: ["cmd-log", "other-conflict-marker", "branch"],
+  },
+  {
+    id: "other-conflict-marker",
+    name: "コンフリクトマーカー",
+    category: "その他",
+    description:
+      "コンフリクトが発生したときにファイル内へ自動で挿入される、<<<<<<<・=======・>>>>>>> の記号のことです。",
+    points: [
+      "<<<<<<< HEAD と ======= の間が「現在のブランチ」の変更",
+      "======= と >>>>>>> の間が「取り込むブランチ」の変更",
+      "必要なコードだけを残し、記号の行はすべて削除する",
+    ],
+    relatedIds: ["conflict", "other-head", "merge"],
   },
   {
     id: "other-readme",
@@ -143,31 +410,70 @@ const TERMS: Term[] = [
     category: "その他",
     description: "リポジトリの説明書となるマークダウンファイルです。",
     points: ["プロジェクトの概要や起動方法を書いておく"],
-    relatedIds: ["repository"],
+    relatedIds: ["repository", "other-web-files"],
+  },
+  {
+    id: "other-web-files",
+    name: "HTML / CSS / JS",
+    category: "その他",
+    description:
+      "クエストのエディタで編集する、Webアプリを構成する代表的なファイル形式です。",
+    points: [
+      "index.html / login.html：画面の構造を作る",
+      "style.css：色やボタンなどの見た目を整える",
+      "app.js / feature.js：アプリの動作や機能を実装する",
+    ],
+    relatedIds: ["other-readme", "conflict"],
   },
 ];
 
+// 大文字小文字・全角半角・ひらがな/カタカナをそろえるヘルパー
+const normalizeText = (text: string) =>
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\u30a1-\u30f6]/g, (char) =>
+      String.fromCharCode(char.charCodeAt(0) - 0x60),
+    );
+
 export default function StudyPage() {
-  const [selectedCategory, setSelectedCategory] = useState<Category>("GitHub");
+  const [selectedCategory, setSelectedCategory] = useState<Category>("すべて");
   const [selectedId, setSelectedId] = useState<string>("github");
   const [searchText, setSearchText] = useState<string>("");
 
-  const keyword = searchText.trim().toLowerCase();
+  const keyword = normalizeText(searchText.trim());
 
-  const filteredTerms = TERMS.filter((term) =>
-    keyword === ""
-      ? term.category === selectedCategory
-      : term.name.toLowerCase().includes(keyword) ||
-        term.description.toLowerCase().includes(keyword),
-  );
+  // 用語名に一致したものだけを表示し、完全一致を先頭に並べる
+  const filteredTerms = TERMS.filter((term) => {
+    if (keyword === "") {
+      return selectedCategory === "すべて"
+        ? true
+        : term.category === selectedCategory;
+    }
+    return normalizeText(term.name).includes(keyword);
+  }).sort((a, b) => {
+    if (keyword === "") return 0;
+
+    const aExact = normalizeText(a.name) === keyword ? 1 : 0;
+    const bExact = normalizeText(b.name) === keyword ? 1 : 0;
+    return bExact - aExact;
+  });
 
   const currentTerm =
     filteredTerms.find((term) => term.id === selectedId) ?? filteredTerms[0];
 
+  const handleSearchChange = (value: string) => {
+    setSearchText(value);
+    setSelectedId(""); // 検索時は常に先頭のヒット結果を自動選択させる
+  };
+
   const handleSelectCategory = (category: Category) => {
     setSelectedCategory(category);
     setSearchText("");
-    const firstTerm = TERMS.find((t) => t.category === category);
+    const firstTerm =
+      category === "すべて"
+        ? TERMS[0]
+        : TERMS.find((t) => t.category === category);
     if (firstTerm) {
       setSelectedId(firstTerm.id);
     }
@@ -187,13 +493,25 @@ export default function StudyPage() {
             </p>
           </div>
 
-          <input
-            type="text"
-            placeholder="🔍 用語を検索..."
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            className="w-[240px] rounded-full border border-white/90 bg-white/85 px-[1.2rem] py-[0.6rem] text-[0.9rem] text-[#1e3a8a] shadow-[0_2px_8px_rgba(30,58,138,0.06)] outline-none"
-          />
+          <div className="relative flex items-center">
+            <input
+              type="text"
+              placeholder="🔍 用語を検索..."
+              value={searchText}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              className="w-[260px] rounded-full border border-white/90 bg-white/85 py-[0.6rem] pr-10 pl-[1.2rem] text-[0.9rem] text-[#1e3a8a] shadow-[0_2px_8px_rgba(30,58,138,0.06)] outline-none focus:border-[#93b4fc]"
+            />
+            {searchText !== "" && (
+              <button
+                type="button"
+                aria-label="検索をクリア"
+                onClick={() => handleSearchChange("")}
+                className="absolute right-3 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border-none bg-[#e6efff] text-[0.75rem] font-bold text-[#4a65a8] hover:bg-[#d0e1ff]"
+              >
+                ×
+              </button>
+            )}
+          </div>
         </div>
 
         {/* カテゴリタブ */}
@@ -221,6 +539,12 @@ export default function StudyPage() {
         <div className="grid grid-cols-[320px_1fr] items-start gap-6">
           {/* 左側：用語リストカード */}
           <div className="flex flex-col gap-2 rounded-2xl border border-white/90 bg-white/75 p-4 shadow-[0_8px_24px_rgba(30,58,138,0.08)] backdrop-blur-[10px]">
+            {keyword !== "" && (
+              <div className="px-2 pb-1 text-[0.8rem] font-bold text-[#5b76b8]">
+                検索結果: {filteredTerms.length}件
+              </div>
+            )}
+
             {filteredTerms.length === 0 ? (
               <p className="m-0 p-4 text-[0.9rem] text-[#5b76b8]">
                 該当する用語がありません

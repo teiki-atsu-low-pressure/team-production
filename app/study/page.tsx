@@ -241,7 +241,7 @@ const TERMS: Term[] = [
       "編集したファイルをステージングエリア（index）に追加し、次のコミット対象にするコマンドです。",
     points: [
       "末尾の「.」はすべての変更をまとめて追加するという意味",
-      "git commit する前に必ず実行する",
+      "コミット対象にしたい変更をステージングするために使う",
     ],
     relatedIds: ["staging", "cmd-commit", "cmd-status"],
   },
@@ -289,7 +289,7 @@ const TERMS: Term[] = [
       "GitHub上にあるリモートリポジトリを、自分のPCに丸ごとダウンロード（複製）するコマンドです。",
     points: [
       "チーム開発を始めるときに最初に1回実行する",
-      "ファイルの履歴やブランチごとまとめて手元に持ってくることができる",
+      "変更履歴やリモートブランチの情報をあわせて取得し、デフォルトブランチがローカルに作成される",
     ],
     relatedIds: ["repository", "local-remote", "cmd-pull"],
   },
@@ -359,9 +359,9 @@ const TERMS: Term[] = [
     description:
       "まだコミットしていない編集内容や、ステージングを取り消して元の状態に戻すコマンドです。",
     points: [
-      "git restore . で作業ツリーの未コミット変更を元に戻せる",
+      "git restore . で作業ツリーの未ステージング変更を元に戻せる（未追跡ファイルは削除されない）",
       "git restore --staged . で編集内容は残したままステージングだけ解除できる",
-      "git restore --source=HEAD --staged --worktree . で両方まとめて取り消せる",
+      "git restore --source=HEAD --staged --worktree . で両方まとめて取り消せる（編集内容は失われるため注意）",
     ],
     relatedIds: ["staging", "other-head", "cmd-status"],
   },
@@ -479,6 +479,7 @@ export default function StudyPage() {
 
   const handleSelectCategory = (category: Category) => {
     setSelectedCategory(category);
+    setSearchText(""); // カテゴリ切り替え時に検索キーワードをリセット
     setSelectedId("");
   };
 

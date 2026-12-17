@@ -1963,7 +1963,7 @@ ${quest.description}`;
         return;
       }
 
-      if (hasWorkingChanges) {
+      if (hasWorkingChanges || (restoreWorking && hasStagedChanges)) {
         const confirmed = window.confirm(
           "未コミットの編集内容を取り消しますか？この操作は元に戻せません。",
         );
@@ -2154,7 +2154,26 @@ ${quest.description}`;
 
       const data = await res.json();
       if (!isMountedRef.current) return;
-      setRepoInfo(data);
+
+      if (
+        !data ||
+        typeof data.owner !== "string" ||
+        typeof data.repo !== "string" ||
+        typeof data.url !== "string" ||
+        !/^[a-zA-Z0-9-]+$/.test(data.owner) ||
+        !/^[a-zA-Z0-9._-]+$/.test(data.repo) ||
+        data.repo === "." ||
+        data.repo === ".." ||
+        data.url !== `https://github.com/${data.owner}/${data.repo}`
+      ) {
+        throw new Error("リポジトリ生成APIの返却データが正しくありません。");
+      }
+
+      setRepoInfo({
+        owner: data.owner,
+        repo: data.repo,
+        url: data.url,
+      });
       if (["1", "2"].includes(questId)) {
         completeMissionStep(0);
         if (questId === "1") completeMissionStep(1);
@@ -2169,6 +2188,8 @@ ${quest.description}`;
         },
       ]);
     } catch (error) {
+      if (!isMountedRef.current) return;
+
       setLogs((prev) => [
         ...prev,
         {
@@ -2179,7 +2200,9 @@ ${quest.description}`;
         },
       ]);
     } finally {
-      setIsGeneratingRepo(false);
+      if (isMountedRef.current) {
+        setIsGeneratingRepo(false);
+      }
     }
   };
 
@@ -2280,6 +2303,8 @@ ${quest.description}`;
 
       if (!res.ok) {
         const errData = await res.json();
+        if (!isMountedRef.current) return;
+
         setDialogue(
           characterDialogue({
             カイ: `確認中にエラーが出たみたいだぞ：${errData.message}`,
@@ -2294,13 +2319,33 @@ ${quest.description}`;
       const result: QuestCheckResult = await res.json();
       if (!isMountedRef.current) return;
 
-      setMissions(
-        result.checks.map((check, idx) => ({
-          id: `check-${idx}`,
-          label: check.message,
-          completed: check.passed,
-        })),
-      );
+      if (
+        !result ||
+        result.questId !== questId ||
+        typeof result.passed !== "boolean" ||
+        !Array.isArray(result.checks) ||
+        result.checks.length === 0 ||
+        !result.checks.every(
+          (check) =>
+            check &&
+            typeof check.type === "string" &&
+            typeof check.message === "string" &&
+            typeof check.passed === "boolean",
+        ) ||
+        result.passed !== result.checks.every((check) => check.passed)
+      ) {
+        throw new Error("クリア判定APIの返却データが正しくありません。");
+      }
+
+      if (result.passed) {
+        setMissions(
+          quest.initialMissions.map((label, idx) => ({
+            id: `m-${idx}`,
+            label,
+            completed: true,
+          })),
+        );
+      }
 
       if (result.passed) {
         markQuestAsCompleted(questId);
@@ -2339,6 +2384,8 @@ ${quest.description}`;
         }
       }
     } catch (error) {
+      if (!isMountedRef.current) return;
+
       const errorMessage =
         error instanceof Error
           ? error.message
@@ -2378,7 +2425,10 @@ ${quest.description}`;
     } finally {
       if (!isCleared) {
         submissionLockRef.current = false;
-        setIsCheckingJudge(false);
+
+        if (isMountedRef.current) {
+          setIsCheckingJudge(false);
+        }
       }
     }
   };

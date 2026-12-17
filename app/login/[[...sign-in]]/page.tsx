@@ -2,11 +2,10 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { openingSound } from "@/lib/utils/soundEffects";
-
-// バックエンドが用意したGitHubログイン開始用のエンドポイント（実際のパスに合わせて変更）
-const GITHUB_AUTH_URL = "/api/auth/github";
+import { useClerk } from "@clerk/nextjs";
 
 export default function LoginPage() {
+  const { openSignIn } = useClerk();
   const [showOpening, setShowOpening] = useState(true);
   const [hasStarted, setHasStarted] = useState(false);
   const [isFadingOut, setIsFadingOut] = useState(false);
@@ -109,7 +108,10 @@ export default function LoginPage() {
   };
 
   const handleGitHubLogin = () => {
-    window.location.href = GITHUB_AUTH_URL;
+    openSignIn({
+      forceRedirectUrl: "/connect",
+      signUpForceRedirectUrl: "/connect",
+    });
   };
 
   return (

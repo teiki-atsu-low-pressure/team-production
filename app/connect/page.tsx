@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { isGitHubConnected } from "@/lib/github-connection-status";
 
 export default function ConnectPage() {
   return (
@@ -17,6 +18,12 @@ async function AuthenticatedConnectPage() {
 
   if (!userId) {
     redirect("/login");
+  }
+
+  const connected = await isGitHubConnected(userId);
+
+  if (connected) {
+    redirect("/");
   }
 
   return (

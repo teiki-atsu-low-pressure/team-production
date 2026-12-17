@@ -160,8 +160,8 @@ export async function handleGitHubCallback(
       );
     }
 
-    //認証完了後にマイページへ移動
-    const redirectUrl = new URL("/mypage", request.url);
+    // 認証完了後にホーム画面へ移動
+    const redirectUrl = new URL("/", request.url);
     redirectUrl.searchParams.set("github", "connected");
     return clearOAuthCookies(NextResponse.redirect(redirectUrl));
   } catch {

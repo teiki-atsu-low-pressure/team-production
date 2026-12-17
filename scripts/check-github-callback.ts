@@ -418,7 +418,7 @@ async function main(): Promise<void> {
   assert.equal(response.status, 307);
   assert.equal(
     response.headers.get("location"),
-    "http://localhost:3000/mypage?github=connected",
+    "http://localhost:3000/?github=connected",
   );
   //外部関数が正しい順序で呼び出されたか確認
   assert.deepEqual(calls, [
@@ -447,7 +447,7 @@ async function main(): Promise<void> {
   assert.equal(relinkResponse.status, 307);
   assert.equal(
     relinkResponse.headers.get("location"),
-    "http://localhost:3000/mypage?github=connected",
+    "http://localhost:3000/?github=connected",
   );
   assert.deepEqual(relink.calls, [
     "auth",

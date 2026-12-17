@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Image from "next/image";
 
-type IconName = "home" | "flag" | "user";
+type IconName = "home" | "flag";
 
 function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, ReactNode> = {
@@ -16,12 +16,6 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
       <>
         <path d="M5 21V4" />
         <path d="M5 4h11l-2 4 2 4H5" />
-      </>
-    ),
-    user: (
-      <>
-        <circle cx="12" cy="8" r="4" />
-        <path d="M5 20a7 7 0 0 1 14 0" />
       </>
     ),
   };
@@ -132,26 +126,6 @@ export function Layout({ children }: LayoutProps) {
               GitHubでつながる、みんなの学習冒険
             </div>
           </div>
-        </Link>
-
-        {/* 右上ユーザーアイコン */}
-        <Link
-          href="/mypage"
-          aria-label="マイページ"
-          style={{
-            width: "38px",
-            height: "38px",
-            borderRadius: "50%",
-            backgroundColor: "#e3ecfc",
-            border: "1px solid #c7d8fa",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: "#7c96d4",
-            textDecoration: "none",
-          }}
-        >
-          <Icon name="user" size={20} />
         </Link>
       </header>
 

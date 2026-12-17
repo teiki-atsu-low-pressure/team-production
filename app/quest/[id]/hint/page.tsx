@@ -4,6 +4,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { QuestAccess } from "@/app/quest/quest-access";
 import { Layout } from "@/components/Layout";
+import LoadingScreen from "@/components/LoadingScreen";
 
 const CHARACTER_AVATARS: Record<
   string,
@@ -623,7 +624,7 @@ async function HintContent({ params }: Props) {
 
 export default function HintPage({ params }: Props) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#eef4ff]" />}>
+    <Suspense fallback={<LoadingScreen />}>
       <HintContent params={params} />
     </Suspense>
   );

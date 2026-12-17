@@ -11,7 +11,7 @@ import Image from "next/image";
 import { useClerk } from "@clerk/nextjs";
 import { Layout } from "@/components/Layout";
 
-type CharacterId = "ren" | "mina" | "aki" | "kai";
+type CharacterId = "kai" | "ren" | "mina" | "aki";
 type ExpressionType = "normal" | "smile";
 
 interface DialogueLine {
@@ -35,6 +35,8 @@ interface CharacterData {
     clicks: DialogueLine[];
   };
 }
+
+const CHARACTER_ORDER: CharacterId[] = ["kai", "ren", "mina", "aki"];
 
 const CHARACTERS: Record<CharacterId, CharacterData> = {
   kai: {
@@ -200,7 +202,7 @@ function subscribeFavorite(callback: () => void) {
 function getFavoriteSnapshot(): CharacterId {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved && saved in CHARACTERS) {
+    if (saved && Object.prototype.hasOwnProperty.call(CHARACTERS, saved)) {
       return saved as CharacterId;
     }
   } catch {
@@ -248,13 +250,18 @@ function CharacterAvatar({
 }
 
 export default function HomePage() {
-  const { signOut } = useClerk();
   const favoriteId = useSyncExternalStore(
     subscribeFavorite,
     getFavoriteSnapshot,
     getFavoriteServerSnapshot,
   );
 
+  // お気に入りが変わると子コンポーネントを再生成し、会話状態を確実に初期化する。
+  return <HomePageContent key={favoriteId} favoriteId={favoriteId} />;
+}
+
+function HomePageContent({ favoriteId }: { favoriteId: CharacterId }) {
+  const { signOut } = useClerk();
   const currentCharacter = CHARACTERS[favoriteId];
 
   const [expression, setExpression] = useState<ExpressionType>(
@@ -273,6 +280,8 @@ export default function HomePage() {
   const [smileImgError, setSmileImgError] = useState<boolean>(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
+  const stageRectRef = useRef<DOMRect | null>(null);
+  const rafIdRef = useRef<number | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const modalOverlayRef = useRef<HTMLDivElement>(null);
   const characterListButtonRef = useRef<HTMLButtonElement>(null);
@@ -298,7 +307,6 @@ export default function HomePage() {
 
   // 2. クリックして微笑んだあと、4.5秒後に通常顔へ戻す
   useEffect(() => {
-    // 通常表情、または初期挨拶中は何もしない
     if (expression !== "smile" || customDialogue === null) return;
 
     const resetTimer = setTimeout(() => {
@@ -308,21 +316,55 @@ export default function HomePage() {
     return () => clearTimeout(resetTimer);
   }, [expression, clickIndex, customDialogue]);
 
-  // 3. マウスカーソル追従パララックス
+  // 3. パララックス用rectのキャッシュ更新とrAFクリーンアップ
+  useEffect(() => {
+    const updateRect = () => {
+      if (stageRef.current) {
+        stageRectRef.current = stageRef.current.getBoundingClientRect();
+      }
+    };
+
+    updateRect();
+    window.addEventListener("resize", updateRect);
+
+    return () => {
+      window.removeEventListener("resize", updateRect);
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+      }
+    };
+  }, []);
+
+  // マウスカーソル追従パララックス（requestAnimationFrameで最適化）
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const el = stageRef.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
 
-    el.style.setProperty("--mx", nx.toFixed(3));
-    el.style.setProperty("--my", ny.toFixed(3));
+    const rect = stageRectRef.current ?? el.getBoundingClientRect();
+    stageRectRef.current = rect;
+
+    const clientX = e.clientX;
+    const clientY = e.clientY;
+
+    if (rafIdRef.current !== null) return;
+
+    rafIdRef.current = requestAnimationFrame(() => {
+      const nx = ((clientX - rect.left) / rect.width - 0.5) * 2;
+      const ny = ((clientY - rect.top) / rect.height - 0.5) * 2;
+
+      el.style.setProperty("--mx", nx.toFixed(3));
+      el.style.setProperty("--my", ny.toFixed(3));
+      rafIdRef.current = null;
+    });
   };
 
   const handlePointerLeave = () => {
     const el = stageRef.current;
     if (!el) return;
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
     el.style.setProperty("--mx", "0");
     el.style.setProperty("--my", "0");
   };
@@ -333,8 +375,7 @@ export default function HomePage() {
 
     const modal = modalRef.current;
     const overlay = modalOverlayRef.current;
-    const stage = stageRef.current;
-    if (!modal || !overlay || !stage) return;
+    if (!modal || !overlay) return;
 
     const focusableSelector =
       'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -348,15 +389,31 @@ export default function HomePage() {
           element.getAttribute("aria-hidden") !== "true",
       );
 
-    // モーダル以外の画面要素を操作対象から外す
-    const previousInertStates = Array.from(stage.children).map((child) => {
-      const element = child as HTMLElement;
-      const wasInert = element.inert;
-      if (element !== overlay) element.inert = true;
-      return { element, wasInert };
-    });
+    const previousInertStates: Array<{
+      element: HTMLElement;
+      wasInert: boolean;
+    }> = [];
+    let currentElement: HTMLElement = overlay;
 
-    // モーダル表示中は背景のスクロールを停止
+    while (currentElement.parentElement) {
+      const parent = currentElement.parentElement;
+
+      Array.from(parent.children).forEach((sibling) => {
+        if (sibling === currentElement || !(sibling instanceof HTMLElement)) {
+          return;
+        }
+
+        previousInertStates.push({
+          element: sibling,
+          wasInert: sibling.inert,
+        });
+        sibling.inert = true;
+      });
+
+      if (parent === document.body) break;
+      currentElement = parent;
+    }
+
     const previousBodyOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
@@ -432,14 +489,6 @@ export default function HomePage() {
     }
 
     window.dispatchEvent(new Event(FAVORITE_EVENT));
-
-    const nextChar = CHARACTERS[id];
-    setCustomDialogue(null);
-    setVisibleChars(0);
-    setClickIndex(0);
-    setExpression(nextChar.dialogues.greeting.expression ?? "normal");
-    setNormalImgError(false);
-    setSmileImgError(false);
     setIsCharacterModalOpen(false);
   };
 
@@ -533,6 +582,16 @@ export default function HomePage() {
           -webkit-mask-image: linear-gradient(to bottom, black 86%, transparent 100%);
           mask-image: linear-gradient(to bottom, black 86%, transparent 100%);
         }
+
+        @media (prefers-reduced-motion: reduce) {
+          .twst-sway-layer,
+          .twst-breath-layer,
+          .twst-tap-layer,
+          .twst-talk-layer,
+          .gitbuddy-emotion {
+            animation: none !important;
+          }
+        }
       `}</style>
 
       <div
@@ -593,7 +652,7 @@ export default function HomePage() {
           <span>ログアウト</span>
         </button>
 
-        {/* レイヤー2：キャラクター立ち絵（表示枠は広く取り、クリック当たり判定はキャラ本体付近に限定） */}
+        {/* レイヤー2：キャラクター立ち絵 */}
         <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 md:-left-[2%] md:translate-x-0 lg:left-[1%] z-10 w-[92vw] max-w-[660px] h-[96%] max-h-[880px] pointer-events-none twst-bottom-fade">
           <div
             style={{
@@ -617,18 +676,21 @@ export default function HomePage() {
                       isSpeaking ? "twst-talk-layer" : ""
                     }`}
                   >
-                    {expression === "normal" ? (
-                      !normalImgError ? (
-                        <Image
-                          src={currentCharacter.images.normal}
-                          alt={`${currentCharacter.name}の通常の立ち絵`}
-                          fill
-                          priority={customDialogue === null}
-                          sizes="(max-width: 768px) 92vw, 660px"
-                          className="object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)]"
-                          onError={() => setNormalImgError(true)}
-                        />
-                      ) : (
+                    {/* 通常立ち絵（常にDOMに残してちらつきを防止） */}
+                    {!normalImgError ? (
+                      <Image
+                        src={currentCharacter.images.normal}
+                        alt={`${currentCharacter.name}の通常の立ち絵`}
+                        fill
+                        priority
+                        sizes="(max-width: 768px) 92vw, 660px"
+                        className={`object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)] transition-opacity duration-150 ${
+                          expression === "normal" ? "opacity-100" : "opacity-0"
+                        }`}
+                        onError={() => setNormalImgError(true)}
+                      />
+                    ) : (
+                      expression === "normal" && (
                         <div className="w-full h-full flex items-end justify-center pb-12">
                           <div className="px-6 py-4 rounded-2xl bg-white/85 backdrop-blur-md border border-white text-[#1E3A6E] text-sm font-bold shadow-lg text-center">
                             <p>
@@ -641,28 +703,35 @@ export default function HomePage() {
                           </div>
                         </div>
                       )
-                    ) : !smileImgError ? (
+                    )}
+
+                    {/* 笑顔立ち絵（常にDOMに残してちらつきを防止） */}
+                    {!smileImgError ? (
                       <Image
                         src={currentCharacter.images.smile}
                         alt={`${currentCharacter.name}の笑顔の立ち絵`}
                         fill
-                        priority={customDialogue === null}
+                        priority
                         sizes="(max-width: 768px) 92vw, 660px"
-                        className="object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)]"
+                        className={`object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)] transition-opacity duration-150 ${
+                          expression === "smile" ? "opacity-100" : "opacity-0"
+                        }`}
                         onError={() => setSmileImgError(true)}
                       />
                     ) : (
-                      <div className="w-full h-full flex items-end justify-center pb-12">
-                        <div className="px-6 py-4 rounded-2xl bg-white/85 backdrop-blur-md border border-white text-[#1E3A6E] text-sm font-bold shadow-lg text-center">
-                          <p>
-                            {currentCharacter.name} の笑顔の立ち絵（準備中）
-                          </p>
-                          <p className="text-xs font-normal text-slate-500 mt-1">
-                            {currentCharacter.images.smile}{" "}
-                            を配置すると表示されます
-                          </p>
+                      expression === "smile" && (
+                        <div className="w-full h-full flex items-end justify-center pb-12">
+                          <div className="px-6 py-4 rounded-2xl bg-white/85 backdrop-blur-md border border-white text-[#1E3A6E] text-sm font-bold shadow-lg text-center">
+                            <p>
+                              {currentCharacter.name} の笑顔の立ち絵（準備中）
+                            </p>
+                            <p className="text-xs font-normal text-slate-500 mt-1">
+                              {currentCharacter.images.smile}{" "}
+                              を配置すると表示されます
+                            </p>
+                          </div>
                         </div>
-                      </div>
+                      )
                     )}
                   </div>
                 </div>
@@ -670,7 +739,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* キャラクターの体部分だけをクリック対象にする透明ボタン（右側UIには一切被らない） */}
+          {/* キャラクターの体部分だけをクリック対象にする透明ボタン */}
           <button
             type="button"
             onClick={handleCharacterClick}
@@ -680,7 +749,7 @@ export default function HomePage() {
           />
         </div>
 
-        {/* レイヤー3：右側UI（z-30で確実に最前面・クリック可能に配置） */}
+        {/* レイヤー3：右側UI */}
         <div className="relative z-30 h-full max-w-[1440px] mx-auto flex flex-col justify-end md:justify-center items-center md:items-end px-6 pb-8 md:px-10 lg:px-14 pointer-events-none">
           <div className="w-full md:w-[56%] lg:w-[54%] max-w-[640px] flex flex-col gap-6 md:gap-8 md:mt-12 pointer-events-auto">
             {/* 会話欄 */}
@@ -697,17 +766,29 @@ export default function HomePage() {
               {currentLine.emotion && (
                 <div
                   key={`${currentLine.text}-${clickIndex}`}
+                  aria-hidden="true"
                   className="gitbuddy-emotion absolute -top-4 right-5 w-8 h-8 rounded-full bg-[#3B7BF6] text-white text-sm font-bold flex items-center justify-center shadow-md border-2 border-white"
                 >
                   {currentLine.emotion}
                 </div>
               )}
 
-              <p className="text-[#1E3A6E] text-base md:text-[16px] font-medium leading-relaxed whitespace-pre-line pr-4 min-h-[3.2em]">
+              {/* スクリーンリーダー用に全文を通知（1文字ずつの読み上げを防止） */}
+              <span className="sr-only" aria-live="polite">
+                {currentCharacter.name}: {currentLine.text}
+              </span>
+
+              <p
+                aria-hidden="true"
+                className="text-[#1E3A6E] text-base md:text-[16px] font-medium leading-relaxed whitespace-pre-line pr-4 min-h-[3.2em]"
+              >
                 {displayedText}
               </p>
 
-              <span className="absolute bottom-3 right-4 text-[#3B7BF6] text-xs opacity-75">
+              <span
+                aria-hidden="true"
+                className="absolute bottom-3 right-4 text-[#3B7BF6] text-xs opacity-75"
+              >
                 ▼
               </span>
             </button>
@@ -816,7 +897,8 @@ export default function HomePage() {
               </div>
 
               <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[75vh] overflow-y-auto overscroll-contain">
-                {(Object.values(CHARACTERS) as CharacterData[]).map((char) => {
+                {CHARACTER_ORDER.map((id) => {
+                  const char = CHARACTERS[id];
                   const isSelected = char.id === favoriteId;
                   return (
                     <div

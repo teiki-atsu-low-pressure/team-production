@@ -234,7 +234,7 @@ function CharacterAvatar({
           src={src}
           alt={name}
           fill
-          unoptimized
+          sizes="48px"
           className="object-cover object-top"
           onError={() => setHasError(true)}
         />
@@ -269,10 +269,12 @@ export default function HomePage() {
   const [isCharacterModalOpen, setIsCharacterModalOpen] =
     useState<boolean>(false);
   const [bgError, setBgError] = useState<boolean>(false);
-  const [charImgError, setCharImgError] = useState<boolean>(false);
+  const [normalImgError, setNormalImgError] = useState<boolean>(false);
+  const [smileImgError, setSmileImgError] = useState<boolean>(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+  const modalOverlayRef = useRef<HTMLDivElement>(null);
   const characterListButtonRef = useRef<HTMLButtonElement>(null);
 
   const currentLine = customDialogue ?? currentCharacter.dialogues.greeting;
@@ -325,47 +327,83 @@ export default function HomePage() {
     el.style.setProperty("--my", "0");
   };
 
-  // モーダル内のフォーカストラップ＆Escapeキー対応
+  // モーダル内のフォーカストラップ・背景操作制御・Escapeキー対応
   useEffect(() => {
     if (!isCharacterModalOpen) return;
 
     const modal = modalRef.current;
-    const focusableSelector =
-      'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
-    const getFocusableElements = () =>
-      modal?.querySelectorAll<HTMLElement>(focusableSelector) ?? [];
+    const overlay = modalOverlayRef.current;
+    const stage = stageRef.current;
+    if (!modal || !overlay || !stage) return;
 
-    getFocusableElements()[0]?.focus();
+    const focusableSelector =
+      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    const getFocusableElements = () =>
+      Array.from(modal.querySelectorAll<HTMLElement>(focusableSelector)).filter(
+        (element) =>
+          element.getClientRects().length > 0 &&
+          window.getComputedStyle(element).visibility !== "hidden" &&
+          !element.closest("[inert]") &&
+          element.getAttribute("aria-hidden") !== "true",
+      );
+
+    // モーダル以外の画面要素を操作対象から外す
+    const previousInertStates = Array.from(stage.children).map((child) => {
+      const element = child as HTMLElement;
+      const wasInert = element.inert;
+      if (element !== overlay) element.inert = true;
+      return { element, wasInert };
+    });
+
+    // モーダル表示中は背景のスクロールを停止
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const focusableElements = getFocusableElements();
+    (focusableElements[0] ?? modal).focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setIsCharacterModalOpen(false);
         return;
       }
 
       if (event.key !== "Tab") return;
 
-      const elements = Array.from(getFocusableElements());
-      if (elements.length === 0) return;
+      const elements = getFocusableElements();
+      if (elements.length === 0) {
+        event.preventDefault();
+        modal.focus();
+        return;
+      }
 
       const first = elements[0];
       const last = elements[elements.length - 1];
+      const activeElement = document.activeElement;
 
-      if (event.shiftKey && document.activeElement === first) {
+      if (!modal.contains(activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && activeElement === first) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && activeElement === last) {
         event.preventDefault();
         first.focus();
       }
     };
 
-    const triggerButton = characterListButtonRef.current;
-    window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      triggerButton?.focus();
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousBodyOverflow;
+      previousInertStates.forEach(({ element, wasInert }) => {
+        element.inert = wasInert;
+      });
+      characterListButtonRef.current?.focus();
     };
   }, [isCharacterModalOpen]);
 
@@ -400,7 +438,8 @@ export default function HomePage() {
     setVisibleChars(0);
     setClickIndex(0);
     setExpression(nextChar.dialogues.greeting.expression ?? "normal");
-    setCharImgError(false);
+    setNormalImgError(false);
+    setSmileImgError(false);
     setIsCharacterModalOpen(false);
   };
 
@@ -523,7 +562,7 @@ export default function HomePage() {
               alt=""
               fill
               priority
-              unoptimized
+              sizes="100vw"
               className="object-cover object-center"
               onError={() => setBgError(true)}
             />
@@ -578,38 +617,43 @@ export default function HomePage() {
                       isSpeaking ? "twst-talk-layer" : ""
                     }`}
                   >
-                    {!charImgError ? (
-                      <>
+                    {expression === "normal" ? (
+                      !normalImgError ? (
                         <Image
                           src={currentCharacter.images.normal}
-                          alt=""
+                          alt={`${currentCharacter.name}の通常の立ち絵`}
                           fill
-                          priority
-                          unoptimized
-                          className={`object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)] ${
-                            expression === "normal" ? "visible" : "invisible"
-                          }`}
-                          onError={() => setCharImgError(true)}
+                          priority={customDialogue === null}
+                          sizes="(max-width: 768px) 92vw, 660px"
+                          className="object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)]"
+                          onError={() => setNormalImgError(true)}
                         />
-                        <Image
-                          src={currentCharacter.images.smile}
-                          alt=""
-                          fill
-                          priority
-                          unoptimized
-                          className={`object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)] ${
-                            expression === "smile" ? "visible" : "invisible"
-                          }`}
-                          onError={() => setCharImgError(true)}
-                        />
-                      </>
+                      ) : (
+                        <div className="w-full h-full flex items-end justify-center pb-12">
+                          <div className="px-6 py-4 rounded-2xl bg-white/85 backdrop-blur-md border border-white text-[#1E3A6E] text-sm font-bold shadow-lg text-center">
+                            <p>{currentCharacter.name} の通常立ち絵（準備中）</p>
+                            <p className="text-xs font-normal text-slate-500 mt-1">
+                              {currentCharacter.images.normal} を配置すると表示されます
+                            </p>
+                          </div>
+                        </div>
+                      )
+                    ) : !smileImgError ? (
+                      <Image
+                        src={currentCharacter.images.smile}
+                        alt={`${currentCharacter.name}の笑顔の立ち絵`}
+                        fill
+                        priority={customDialogue === null}
+                        sizes="(max-width: 768px) 92vw, 660px"
+                        className="object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)]"
+                        onError={() => setSmileImgError(true)}
+                      />
                     ) : (
                       <div className="w-full h-full flex items-end justify-center pb-12">
                         <div className="px-6 py-4 rounded-2xl bg-white/85 backdrop-blur-md border border-white text-[#1E3A6E] text-sm font-bold shadow-lg text-center">
-                          <p>{currentCharacter.name} の立ち絵（準備中）</p>
+                          <p>{currentCharacter.name} の笑顔の立ち絵（準備中）</p>
                           <p className="text-xs font-normal text-slate-500 mt-1">
-                            {currentCharacter.images.normal}{" "}
-                            を配置すると表示されます
+                            {currentCharacter.images.smile} を配置すると表示されます
                           </p>
                         </div>
                       </div>
@@ -730,6 +774,7 @@ export default function HomePage() {
         {/* キャラクター一覧・お気に入り設定モーダル */}
         {isCharacterModalOpen && (
           <div
+            ref={modalOverlayRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="character-modal-title"
@@ -764,7 +809,7 @@ export default function HomePage() {
                 </button>
               </div>
 
-              <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[75vh] overflow-y-auto">
+              <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[75vh] overflow-y-auto overscroll-contain">
                 {(Object.values(CHARACTERS) as CharacterData[]).map((char) => {
                   const isSelected = char.id === favoriteId;
                   return (

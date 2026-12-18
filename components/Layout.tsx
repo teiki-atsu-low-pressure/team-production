@@ -101,7 +101,7 @@ export function Layout({ children }: LayoutProps) {
           }}
         >
           <Image
-            src="/images/team_icon.png"
+            src="/images/icon.png"
             alt="GitBuddy"
             width={44}
             height={44}

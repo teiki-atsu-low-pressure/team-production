@@ -2,8 +2,13 @@ import { auth } from "@clerk/nextjs/server";
 import { Octokit } from "octokit";
 
 import { getInstallationId } from "@/lib/github-installation";
-import { getValidGitHubUserToken } from "@/lib/github-user-token";
-import { createPracticeRepo, PracticeRepoError } from "@/lib/practice-repo";
+import {
+  getLinkedGitHubUserId,
+  getValidGitHubUserToken,
+} from "@/lib/github-user-token";
+import { findUserInstallationId } from "@/lib/github-user-installation";
+import { PracticeRepoError } from "@/lib/practice-repo";
+import { prepareChapterRepo } from "@/lib/practice-repo/prepare-chapter";
 import { getPracticeRepo, savePracticeRepo } from "@/lib/practice-repo/storage";
 import { isHttpError } from "@/lib/quest-check/conditions";
 import { getChapterConfig } from "@/lib/quests/chapters";
@@ -75,11 +80,30 @@ export async function POST(request: Request) {
       return errorResponse("先に GitHub と連携してください", 409);
     }
 
-    if (
-      token.status === "relink_required" ||
-      (await getInstallationId(userId)) === null
-    ) {
+    if (token.status === "relink_required") {
       return errorResponse("GitHub と連携し直してください", 409);
+    }
+
+    const savedInstallationId = await getInstallationId(userId);
+    const githubUserId = await getLinkedGitHubUserId(userId);
+
+    if (savedInstallationId === null || githubUserId === null) {
+      return errorResponse("GitHub と連携し直してください", 409);
+    }
+
+    const currentInstallationId = await findUserInstallationId(
+      token.accessToken,
+      githubUserId,
+    );
+
+    if (
+      currentInstallationId === null ||
+      currentInstallationId !== savedInstallationId
+    ) {
+      return errorResponse(
+        "GitHub Appの連携が無効です。連携画面（/connect）から再連携してください",
+        409,
+      );
     }
 
     // 6. GitHubユーザーを取得
@@ -89,44 +113,23 @@ export async function POST(request: Request) {
 
     const { data: user } = await octokit.rest.users.getAuthenticated();
 
-    // 7. 同じ章のリポジトリが保存されているか確認
-    const savedRepo = await getPracticeRepo(userId, config.chapter);
+    // 7. 章ごとの練習用リポジトリを準備
+    const result = await prepareChapterRepo(
+      octokit,
+      userId,
+      user.login,
+      questId,
+      {
+        getPracticeRepo,
+        savePracticeRepo,
+      },
+    );
 
-    if (savedRepo) {
-      // 別のGitHubアカウントへの再連携を考慮
-      if (savedRepo.owner.toLowerCase() !== user.login.toLowerCase()) {
-        return errorResponse(
-          "保存済みの練習用リポジトリと現在のGitHubアカウントが一致しません",
-          409,
-        );
-      }
-
-      return repoResponse(savedRepo);
+    if ("error" in result) {
+      return errorResponse(result.error, result.status);
     }
 
-    // 8. 章に対応するテンプレートからリポジトリを生成
-    const repo = await createPracticeRepo(octokit, {
-      owner: user.login,
-      template: config.template,
-      name: config.repoName,
-    });
-
-    // 9. Supabaseに章ごとのリポジトリ情報を保存
-    const stored = await savePracticeRepo(userId, config.chapter, {
-      owner: repo.owner,
-      repo: repo.name,
-    });
-
-    // 同時実行時も保存済み所有者を確認
-    if (stored.owner.toLowerCase() !== user.login.toLowerCase()) {
-      return errorResponse(
-        "保存済みの練習用リポジトリの所有者が一致しません",
-        409,
-      );
-    }
-
-    // 10. リポジトリ情報を返す
-    return repoResponse(stored, repo.created ? 201 : 200);
+    return repoResponse(result.location, result.status);
   } catch (error) {
     if (error instanceof PracticeRepoError) {
       return errorResponse(error.message, repoErrorStatuses[error.code]);

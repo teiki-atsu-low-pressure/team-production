@@ -2,7 +2,11 @@ import { auth } from "@clerk/nextjs/server";
 import { Octokit } from "octokit";
 
 import { getInstallationId } from "@/lib/github-installation";
-import { getValidGitHubUserToken } from "@/lib/github-user-token";
+import {
+  getLinkedGitHubUserId,
+  getValidGitHubUserToken,
+} from "@/lib/github-user-token";
+import { findUserInstallationId } from "@/lib/github-user-installation";
 import { getPracticeRepo } from "@/lib/practice-repo/storage";
 import { checkQuest, QuestCheckError } from "@/lib/quest-check";
 import { isHttpError } from "@/lib/quest-check/conditions";
@@ -99,11 +103,30 @@ export async function POST(request: Request) {
       return errorResponse("先にGitHubと連携してください", 409);
     }
 
-    if (
-      token.status === "relink_required" ||
-      (await getInstallationId(userId)) === null
-    ) {
+    if (token.status === "relink_required") {
       return errorResponse("GitHubと連携し直してください", 409);
+    }
+
+    const savedInstallationId = await getInstallationId(userId);
+    const githubUserId = await getLinkedGitHubUserId(userId);
+
+    if (savedInstallationId === null || githubUserId === null) {
+      return errorResponse("GitHubと連携し直してください", 409);
+    }
+
+    const currentInstallationId = await findUserInstallationId(
+      token.accessToken,
+      githubUserId,
+    );
+
+    if (
+      currentInstallationId === null ||
+      currentInstallationId !== savedInstallationId
+    ) {
+      return errorResponse(
+        "GitHub Appの連携が無効です。連携画面（/connect）から再連携してください",
+        409,
+      );
     }
 
     // 7. DBに保存された練習用リポジトリを取得

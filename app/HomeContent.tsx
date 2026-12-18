@@ -9,7 +9,9 @@ import React, {
 import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "@/components/Layout";
-import { useClerk } from "@clerk/nextjs";
+
+import { useAuth, useClerk } from "@clerk/nextjs";
+import { getUserStorageKey } from "@/lib/user-storage";
 
 type CharacterId = "ren" | "mina" | "aki" | "kai";
 type ExpressionType = "normal" | "smile";
@@ -198,9 +200,11 @@ function subscribeFavorite(callback: () => void) {
   };
 }
 
-function getFavoriteSnapshot(): CharacterId {
+function getFavoriteSnapshot(userId: string): CharacterId {
   try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
+    const saved = window.localStorage.getItem(
+      getUserStorageKey(userId, STORAGE_KEY),
+    );
 
     if (saved && Object.hasOwn(CHARACTERS, saved)) {
       return saved as CharacterId;
@@ -258,17 +262,60 @@ function CharacterAvatar({
  * そのため、キャラクター切り替え時にレンダリング中の
  * setStateで複数の状態をリセットする必要がない。
  */
+
 export default function HomePage() {
-  const favoriteId = useSyncExternalStore(
+  const { isLoaded, userId } = useAuth();
+
+  if (!isLoaded || !userId) {
+    return null;
+  }
+
+  return <HomePageContent key={userId} userId={userId} />;
+}
+
+function HomePageContent({ userId }: { userId: string }) {
+  const savedFavoriteId = useSyncExternalStore(
     subscribeFavorite,
-    getFavoriteSnapshot,
+    () => getFavoriteSnapshot(userId),
     getFavoriteServerSnapshot,
   );
 
-  return <HomeContent key={favoriteId} favoriteId={favoriteId} />;
+  // 保存失敗時の選択状態を親コンポーネントで管理する
+  const [temporaryFavoriteId, setTemporaryFavoriteId] =
+    useState<CharacterId | null>(null);
+
+  // 保存に失敗した場合はページ内の選択状態を優先する
+  const favoriteId = temporaryFavoriteId ?? savedFavoriteId;
+
+  // お気に入りキャラクターの保存処理
+  const saveFavorite = (id: CharacterId) => {
+    try {
+      window.localStorage.setItem(getUserStorageKey(userId, STORAGE_KEY), id);
+
+      setTemporaryFavoriteId(null);
+      window.dispatchEvent(new Event(FAVORITE_EVENT));
+    } catch {
+      // 保存できなくてもページ内では選択状態を維持する
+      setTemporaryFavoriteId(id);
+    }
+  };
+
+  return (
+    <HomeContent
+      key={favoriteId}
+      favoriteId={favoriteId}
+      onSelectFavorite={saveFavorite}
+    />
+  );
 }
 
-function HomeContent({ favoriteId }: { favoriteId: CharacterId }) {
+function HomeContent({
+  favoriteId,
+  onSelectFavorite,
+}: {
+  favoriteId: CharacterId;
+  onSelectFavorite: (id: CharacterId) => void;
+}) {
   const { signOut } = useClerk();
   const currentCharacter = CHARACTERS[favoriteId];
 
@@ -412,13 +459,7 @@ function HomeContent({ favoriteId }: { favoriteId: CharacterId }) {
 
   // お気に入りキャラクター変更処理
   const handleSelectFavorite = (id: CharacterId) => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, id);
-    } catch {
-      // 保存できなくてもページ内では選択状態を維持する
-    }
-
-    window.dispatchEvent(new Event(FAVORITE_EVENT));
+    onSelectFavorite(id);
 
     // 同じキャラクターを再選択した場合のみ、会話状態をリセット
     // 別キャラクターの場合はkey変更によってHomeContentが再生成される

@@ -18,6 +18,8 @@ import {
   getValidGitHubUserToken,
   saveGitHubUserToken,
   updateGitHubUserToken,
+  isExpiringSoon,
+  isRefreshTokenExpired,
 } from "../lib/github-user-token.ts";
 
 const TOKEN_URL = "https://github.com/login/oauth/access_token";
@@ -172,6 +174,78 @@ async function main(): Promise<void> {
     });
     console.log("OK: 先に別のリクエストが更新していたら、そのトークンを使う");
 
+    // DBへの保存が遅れている場合の競合確認
+    await setToken(makeToken("delayed-race", -HOUR));
+
+    let finishSave: Promise<void> | undefined;
+
+    mockGitHubToken(() => {
+      finishSave = (async () => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 500));
+
+        await updateGitHubUserToken(userId, makeToken("delayed-new", 8 * HOUR));
+      })();
+
+      return Response.json({
+        error: "bad_refresh_token",
+      });
+    });
+
+    try {
+      assert.deepEqual(await getValidGitHubUserToken(userId), {
+        status: "ok",
+        accessToken: "delayed-new-access-token",
+      });
+    } finally {
+      await finishSave;
+    }
+
+    assert.equal(tokenRequests.length, 1);
+
+    assert.equal(
+      (await getGitHubUserToken(userId))?.refreshToken,
+      "delayed-new-refresh-token",
+    );
+
+    console.log("OK: DB保存が遅れても再連携と誤判定しない");
+
+    // 更新待機中に連携情報が削除された場合
+    await setToken(makeToken("delayed-delete", -HOUR));
+
+    let finishDelete: Promise<void> | undefined;
+
+    mockGitHubToken(() => {
+      finishDelete = (async () => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 500));
+
+        const { error } = await supabase
+          .from("github_user_tokens")
+          .delete()
+          .eq("user_id", userId);
+
+        if (error) {
+          throw new Error("テスト用トークンの削除に失敗しました");
+        }
+      })();
+
+      return Response.json({
+        error: "bad_refresh_token",
+      });
+    });
+
+    try {
+      assert.deepEqual(await getValidGitHubUserToken(userId), {
+        status: "not_linked",
+      });
+    } finally {
+      await finishDelete;
+    }
+
+    assert.equal(tokenRequests.length, 1);
+    assert.equal(await getGitHubUserToken(userId), null);
+
+    console.log("OK: 更新待機中に連携が削除されたら not_linked が返る");
+
     //自動更新中に別の処理がトークンを更新した場合
     await setToken(makeToken("before-relink", -HOUR));
 
@@ -282,6 +356,36 @@ async function main(): Promise<void> {
       "SKIP: GITHUB_APP_CLIENT_ID などがないため、本物の GitHub での確認は飛ばした",
     );
   }
+  // 不正なアクセストークン有効期限
+  assert.equal(isExpiringSoon("invalid-date"), true);
+  console.log("OK: 不正なアクセス有効期限は更新対象になる");
+
+  // 空文字のアクセストークン有効期限
+  assert.equal(isExpiringSoon(""), true);
+  console.log("OK: 空文字のアクセス有効期限は更新対象になる");
+
+  // 不正なリフレッシュトークン有効期限
+  assert.equal(isRefreshTokenExpired("invalid-date"), true);
+  console.log("OK: 不正なリフレッシュ有効期限を検出する");
+
+  // 空文字のリフレッシュトークン有効期限
+  assert.equal(isRefreshTokenExpired(""), true);
+  console.log("OK: 空文字のリフレッシュ有効期限を検出する");
+
+  // 正常な未来の有効期限
+  assert.equal(isExpiringSoon(fromNow(HOUR)), false);
+  assert.equal(isRefreshTokenExpired(fromNow(HOUR)), false);
+  console.log("OK: 正常な未来の有効期限を正しく判定する");
+
+  // 正常な過去の有効期限
+  assert.equal(isExpiringSoon(fromNow(-HOUR)), true);
+  assert.equal(isRefreshTokenExpired(fromNow(-HOUR)), true);
+  console.log("OK: 期限切れの日時を正しく判定する");
+
+  // 更新期限5分の前後を確認
+  assert.equal(isExpiringSoon(fromNow(4 * 60 * 1000)), true);
+  assert.equal(isExpiringSoon(fromNow(6 * 60 * 1000)), false);
+  console.log("OK: 更新期限5分の前後を正しく判定する");
 
   console.log("すべてOK");
 }

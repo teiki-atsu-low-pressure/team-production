@@ -1,9 +1,16 @@
 import "server-only";
 
-import { getValidGitHubUserToken } from "./github-user-token";
+import { cache } from "react";
+import {
+  getLinkedGitHubUserId,
+  getValidGitHubUserToken,
+} from "./github-user-token";
+import { findUserInstallationId } from "./github-user-installation";
 import { getSupabase } from "./supabase";
+import { validateGitHubConnection } from "./github-connection-validation";
 
-export async function isGitHubConnected(userId: string): Promise<boolean> {
+// DBに保存されているInstallation IDを取得する
+async function getSavedInstallationId(userId: string): Promise<number | null> {
   const supabase = getSupabase();
 
   const { data, error } = await supabase
@@ -16,13 +23,17 @@ export async function isGitHubConnected(userId: string): Promise<boolean> {
     throw new Error("GitHub連携状態の取得に失敗しました");
   }
 
-  if (!data?.github_installation_id) {
-    return false;
-  }
-
-  // 一時的な通信エラーやDBエラーは例外として呼び出し元へ伝える。
-  // 未連携・再連携が必要な場合のみfalseとして扱う。
-  const token = await getValidGitHubUserToken(userId);
-
-  return token.status === "ok";
+  return data?.github_installation_id ?? null;
 }
+
+// GitHubの連携状態を確認する
+export const isGitHubConnected = cache(
+  async (userId: string): Promise<boolean> => {
+    return validateGitHubConnection(userId, {
+      getSavedInstallationId,
+      getLinkedGitHubUserId,
+      getValidGitHubUserToken,
+      findUserInstallationId,
+    });
+  },
+);

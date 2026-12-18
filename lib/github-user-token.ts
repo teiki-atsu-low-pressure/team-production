@@ -194,8 +194,19 @@ async function updateGitHubUserTokenIfUnchanged(
   return data.length > 0;
 }
 
-function isExpiringSoon(expiresAt: string): boolean {
-  return Date.parse(expiresAt) - Date.now() <= REFRESH_MARGIN_MS;
+export function isExpiringSoon(expiresAt: string): boolean {
+  const expiresAtMs = Date.parse(expiresAt);
+
+  return (
+    !Number.isFinite(expiresAtMs) ||
+    expiresAtMs - Date.now() <= REFRESH_MARGIN_MS
+  );
+}
+
+export function isRefreshTokenExpired(expiresAt: string): boolean {
+  const expiresAtMs = Date.parse(expiresAt);
+
+  return !Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now();
 }
 
 /**
@@ -216,7 +227,7 @@ export async function getValidGitHubUserToken(
   if (!isExpiringSoon(saved.expiresAt)) {
     return { status: "ok", accessToken: saved.accessToken };
   }
-  if (Date.parse(saved.refreshTokenExpiresAt) <= Date.now()) {
+  if (isRefreshTokenExpired(saved.refreshTokenExpiresAt)) {
     return { status: "relink_required" };
   }
 
@@ -248,12 +259,37 @@ export async function getValidGitHubUserToken(
     ) {
       throw error;
     }
-    //同時に届いた別のリクエストが先に更新していると、手元のリフレッシュトークンは使用済みになる。
-    //その場合は、DB にある新しいトークンを使う
-    const latest = await getGitHubUserToken(userId);
-    if (latest && !isExpiringSoon(latest.expiresAt)) {
-      return { status: "ok", accessToken: latest.accessToken };
+    // 別のリクエストによるトークン更新とDB保存の完了を待つ
+    for (let attempt = 0; attempt <= 10; attempt++) {
+      const latest = await getGitHubUserTokenSnapshot(userId);
+
+      if (!latest) {
+        return { status: "not_linked" };
+      }
+
+      if (
+        latest.githubUserId === saved.githubUserId &&
+        latest.encryptedRefreshToken !== saved.encryptedRefreshToken &&
+        !isExpiringSoon(latest.expiresAt)
+      ) {
+        return {
+          status: "ok",
+          accessToken: latest.accessToken,
+        };
+      }
+
+      if (
+        latest.githubUserId !== saved.githubUserId ||
+        latest.encryptedRefreshToken !== saved.encryptedRefreshToken
+      ) {
+        return { status: "relink_required" };
+      }
+
+      if (attempt < 10) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 200));
+      }
     }
+
     return { status: "relink_required" };
   }
 }

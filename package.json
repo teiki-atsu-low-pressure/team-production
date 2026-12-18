@@ -28,6 +28,7 @@
     "github:callback:check": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-callback.ts",
     "github:relink:check": "node --conditions=react-server --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-relink.ts",
     "repo:api:check": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-practice-repo-api.ts",
+    "github:validation:check": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-github-connection-validation.ts",
     "repo:recovery:check": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-practice-repo-recovery.ts"
   },
   "dependencies": {

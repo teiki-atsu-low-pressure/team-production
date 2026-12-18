@@ -141,6 +141,8 @@ function ProgressGate({
       redirectTo = `/quest/${questId}`;
     } else if (mode === "story" && status === "started") {
       redirectTo = `/quest/${questId}/play`;
+    } else if (mode === "play" && status === "unstarted") {
+      redirectTo = `/quest/${questId}/story`;
     }
   }
 

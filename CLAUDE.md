@@ -6,3 +6,4 @@
 @docs/commit-strategy.md
 @docs/ai-rules.md
 @docs/README.md
+@docs/backend-api.md

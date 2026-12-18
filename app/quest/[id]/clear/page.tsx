@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Layout } from "@/components/Layout";
+import LoadingScreen from "@/components/LoadingScreen";
 
 type ClearData = {
   isChapterClear?: boolean;
@@ -211,7 +212,7 @@ async function ClearContent({ params }: Props) {
 
 export default function ClearPage({ params }: Props) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#eef4ff]" />}>
+    <Suspense fallback={<LoadingScreen />}>
       <ClearContent params={params} />
     </Suspense>
   );

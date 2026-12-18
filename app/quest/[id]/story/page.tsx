@@ -75,6 +75,13 @@ function StoryContent({
   const isExplanation = Boolean(currentLine?.isExplanation);
 
   const stageDisplay = useMemo(() => {
+    if (!currentLine) {
+      return {
+        mode: "duo" as const,
+        chars: [],
+      };
+    }
+
     const pastLines = lines.slice(0, currentIndex + 1);
 
     const latestExpressions: Record<CharacterId, Expression> = {
@@ -144,12 +151,40 @@ function StoryContent({
 
   const handleNext = useCallback(() => {
     if (isLogOpen) return;
+
     if (!isLastLine) {
       setCurrentIndex((prev) => prev + 1);
     } else {
-      router.push(`/quest/${storyId}`);
+      if (isEpilogue) {
+        router.push(`/quest/${storyId}`);
+        return;
+      }
+
+      // ストーリー終了時にクエストを開始済みとして保存
+      try {
+        const raw = window.localStorage.getItem("gitbuddy_started_quests");
+        const parsed = raw ? JSON.parse(raw) : [];
+        const startedIds = Array.isArray(parsed) ? parsed.map(String) : [];
+
+        const nextStarted = Array.from(new Set([...startedIds, storyId]));
+
+        window.localStorage.setItem(
+          "gitbuddy_started_quests",
+          JSON.stringify(nextStarted),
+        );
+
+        window.dispatchEvent(new Event("gitbuddy-storage-sync"));
+      } catch (error) {
+        console.error("クエスト開始情報の保存に失敗しました:", error);
+        window.alert(
+          "クエスト開始情報の保存に失敗しました。もう一度お試しください。",
+        );
+        return;
+      }
+
+      router.push(`/quest/${storyId}/play`);
     }
-  }, [isLogOpen, isLastLine, router, storyId]);
+  }, [isLogOpen, isLastLine, router, storyId, isEpilogue]);
 
   const handlePrev = useCallback(() => {
     if (isLogOpen) return;
@@ -161,6 +196,8 @@ function StoryContent({
   }, [isLogOpen, currentIndex, router, storyId]);
 
   useEffect(() => {
+    if (!currentLine) return;
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Enter" || e.key === " " || e.key === "ArrowRight") {
         e.preventDefault();
@@ -170,10 +207,24 @@ function StoryContent({
         handlePrev();
       }
     };
+
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleNext, handlePrev]);
-
+  }, [handleNext, handlePrev, currentLine]);
+  if (!currentLine) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-900 text-white">
+        <p>ストーリーデータがありません。</p>
+        <button
+          type="button"
+          onClick={() => router.push(`/quest/${storyId}`)}
+          className="rounded-lg bg-blue-600 px-6 py-2 font-bold"
+        >
+          クエスト一覧へ戻る
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden select-none bg-slate-900 font-sans">
       {/* ===== 1. 共通ヘッダー ===== */}

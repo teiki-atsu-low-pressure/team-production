@@ -9,6 +9,7 @@ import React, {
 import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "@/components/Layout";
+import { useClerk } from "@clerk/nextjs";
 
 type CharacterId = "ren" | "mina" | "aki" | "kai";
 type ExpressionType = "normal" | "smile";
@@ -190,6 +191,7 @@ const PAUSE_CHARS = new Set(["、", "。", "…", "・", "\n", " ", "！", "？"
 function subscribeFavorite(callback: () => void) {
   window.addEventListener("storage", callback);
   window.addEventListener(FAVORITE_EVENT, callback);
+
   return () => {
     window.removeEventListener("storage", callback);
     window.removeEventListener(FAVORITE_EVENT, callback);
@@ -199,12 +201,14 @@ function subscribeFavorite(callback: () => void) {
 function getFavoriteSnapshot(): CharacterId {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
+
     if (saved && Object.hasOwn(CHARACTERS, saved)) {
       return saved as CharacterId;
     }
   } catch {
     // localStorageが使えない場合はデフォルトを返す
   }
+
   return "kai";
 }
 
@@ -246,6 +250,14 @@ function CharacterAvatar({
   );
 }
 
+/**
+ * お気に入りキャラクターを監視する親コンポーネント。
+ *
+ * favoriteIdが変わるとHomeContentのkeyが変わり、
+ * HomeContentが再生成される。
+ * そのため、キャラクター切り替え時にレンダリング中の
+ * setStateで複数の状態をリセットする必要がない。
+ */
 export default function HomePage() {
   const favoriteId = useSyncExternalStore(
     subscribeFavorite,
@@ -253,6 +265,11 @@ export default function HomePage() {
     getFavoriteServerSnapshot,
   );
 
+  return <HomeContent key={favoriteId} favoriteId={favoriteId} />;
+}
+
+function HomeContent({ favoriteId }: { favoriteId: CharacterId }) {
+  const { signOut } = useClerk();
   const currentCharacter = CHARACTERS[favoriteId];
 
   const [expression, setExpression] = useState<ExpressionType>(
@@ -267,21 +284,10 @@ export default function HomePage() {
   const [isCharacterModalOpen, setIsCharacterModalOpen] =
     useState<boolean>(false);
   const [bgError, setBgError] = useState<boolean>(false);
-  const [charImgError, setCharImgError] = useState<boolean>(false);
 
-  // お気に入りが変更された場合にキャラクターの状態をリセット
-  const [previousFavoriteId, setPreviousFavoriteId] =
-    useState<CharacterId>(favoriteId);
-
-  if (previousFavoriteId !== favoriteId) {
-    setPreviousFavoriteId(favoriteId);
-    setExpression(currentCharacter.dialogues.greeting.expression ?? "normal");
-    setCustomDialogue(null);
-    setClickIndex(0);
-    setVisibleChars(0);
-    setCharImgError(false);
-    setTapMotionKey(0);
-  }
+  // 通常画像と笑顔画像のエラー状態を個別に管理
+  const [normalImgError, setNormalImgError] = useState<boolean>(false);
+  const [smileImgError, setSmileImgError] = useState<boolean>(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -290,6 +296,10 @@ export default function HomePage() {
   const currentLine = customDialogue ?? currentCharacter.dialogues.greeting;
   const displayedText = currentLine.text.slice(0, visibleChars);
   const isSpeaking = visibleChars < currentLine.text.length;
+
+  // 現在表示しようとしている表情の画像が読み込めない場合
+  const currentImageError =
+    expression === "normal" ? normalImgError : smileImgError;
 
   // 1. セリフの文字送り
   useEffect(() => {
@@ -308,7 +318,6 @@ export default function HomePage() {
 
   // 2. クリックして微笑んだあと、4.5秒後に通常顔へ戻す
   useEffect(() => {
-    // 通常表情、または初期挨拶中は何もしない
     if (expression !== "smile" || customDialogue === null) return;
 
     const resetTimer = setTimeout(() => {
@@ -322,6 +331,7 @@ export default function HomePage() {
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const el = stageRef.current;
     if (!el) return;
+
     const rect = el.getBoundingClientRect();
     const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
     const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
@@ -333,6 +343,7 @@ export default function HomePage() {
   const handlePointerLeave = () => {
     const el = stageRef.current;
     if (!el) return;
+
     el.style.setProperty("--mx", "0");
     el.style.setProperty("--my", "0");
   };
@@ -344,6 +355,7 @@ export default function HomePage() {
     const modal = modalRef.current;
     const focusableSelector =
       'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+
     const getFocusableElements = () =>
       modal?.querySelectorAll<HTMLElement>(focusableSelector) ?? [];
 
@@ -390,6 +402,7 @@ export default function HomePage() {
 
     const clicks = currentCharacter.dialogues.clicks;
     const nextLine = clicks[clickIndex % clicks.length];
+
     setCustomDialogue(nextLine);
     setVisibleChars(0);
     setClickIndex((prev) => prev + 1);
@@ -407,12 +420,15 @@ export default function HomePage() {
 
     window.dispatchEvent(new Event(FAVORITE_EVENT));
 
+    // 同じキャラクターを再選択した場合のみ、会話状態をリセット
+    // 別キャラクターの場合はkey変更によってHomeContentが再生成される
     if (id === favoriteId) {
       setCustomDialogue(null);
       setVisibleChars(0);
       setClickIndex(0);
       setExpression(currentCharacter.dialogues.greeting.expression ?? "normal");
-      setCharImgError(false);
+      setNormalImgError(false);
+      setSmileImgError(false);
       setTapMotionKey(0);
     }
 
@@ -543,10 +559,34 @@ export default function HomePage() {
               onError={() => setBgError(true)}
             />
           )}
+
           <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#1E3A6E]/40 to-transparent" />
         </div>
 
-        {/* レイヤー2：キャラクター立ち絵（表示枠は広く取り、クリック当たり判定はキャラ本体付近に限定） */}
+        {/* 右上：ログアウトボタン */}
+        <button
+          type="button"
+          onClick={() => signOut({ redirectUrl: "/login" })}
+          className="absolute top-4 right-4 md:top-6 md:right-8 z-40 flex items-center gap-2 px-4 py-2 rounded-full bg-[#1E3A6E]/60 hover:bg-[#1E3A6E]/85 backdrop-blur-md border border-white/60 text-white text-xs md:text-sm font-bold shadow-[0_4px_16px_rgba(30,58,110,0.2)] transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+          aria-label="ログアウト"
+        >
+          <svg
+            className="w-4 h-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+            />
+          </svg>
+          <span>ログアウト</span>
+        </button>
+
+        {/* レイヤー2：キャラクター立ち絵 */}
         <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 md:-left-[2%] md:translate-x-0 lg:left-[1%] z-10 w-[92vw] max-w-[660px] h-[96%] max-h-[880px] pointer-events-none twst-bottom-fade">
           <div
             style={{
@@ -570,37 +610,44 @@ export default function HomePage() {
                       isSpeaking ? "twst-talk-layer" : ""
                     }`}
                   >
-                    {!charImgError ? (
-                      <>
-                        <Image
-                          src={currentCharacter.images.normal}
-                          alt=""
-                          fill
-                          priority
-                          unoptimized
-                          className={`object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)] ${
-                            expression === "normal" ? "visible" : "invisible"
-                          }`}
-                          onError={() => setCharImgError(true)}
-                        />
-                        <Image
-                          src={currentCharacter.images.smile}
-                          alt=""
-                          fill
-                          priority
-                          unoptimized
-                          className={`object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)] ${
-                            expression === "smile" ? "visible" : "invisible"
-                          }`}
-                          onError={() => setCharImgError(true)}
-                        />
-                      </>
-                    ) : (
-                      <div className="w-full h-full flex items-end justify-center pb-12">
+                    {/* 通常画像と笑顔画像を独立して表示・エラー管理 */}
+                    {!normalImgError && (
+                      <Image
+                        src={currentCharacter.images.normal}
+                        alt=""
+                        fill
+                        priority
+                        unoptimized
+                        className={`object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)] ${
+                          expression === "normal" ? "visible" : "invisible"
+                        }`}
+                        onError={() => setNormalImgError(true)}
+                      />
+                    )}
+
+                    {!smileImgError && (
+                      <Image
+                        src={currentCharacter.images.smile}
+                        alt=""
+                        fill
+                        priority
+                        unoptimized
+                        className={`object-contain object-bottom drop-shadow-[0_14px_30px_rgba(30,58,110,0.3)] ${
+                          expression === "smile" ? "visible" : "invisible"
+                        }`}
+                        onError={() => setSmileImgError(true)}
+                      />
+                    )}
+
+                    {/* 現在の表情に対応する画像が読み込めない場合のみ代替表示 */}
+                    {currentImageError && (
+                      <div className="absolute inset-0 w-full h-full flex items-end justify-center pb-12">
                         <div className="px-6 py-4 rounded-2xl bg-white/85 backdrop-blur-md border border-white text-[#1E3A6E] text-sm font-bold shadow-lg text-center">
                           <p>{currentCharacter.name} の立ち絵（準備中）</p>
                           <p className="text-xs font-normal text-slate-500 mt-1">
-                            {currentCharacter.images.normal}{" "}
+                            {expression === "normal"
+                              ? currentCharacter.images.normal
+                              : currentCharacter.images.smile}
                             を配置すると表示されます
                           </p>
                         </div>
@@ -612,7 +659,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* キャラクターの体部分だけをクリック対象にする透明ボタン（右側UIには一切被らない） */}
+          {/* キャラクターの体部分だけをクリック対象にする透明ボタン */}
           <button
             type="button"
             onClick={handleCharacterClick}
@@ -622,7 +669,7 @@ export default function HomePage() {
           />
         </div>
 
-        {/* レイヤー3：右側UI（z-30で確実に最前面・クリック可能に配置） */}
+        {/* レイヤー3：右側UI */}
         <div className="relative z-30 h-full max-w-[1440px] mx-auto flex flex-col justify-end md:justify-center items-center md:items-end px-6 pb-8 md:px-10 lg:px-14 pointer-events-none">
           <div className="w-full md:w-[56%] lg:w-[54%] max-w-[640px] flex flex-col gap-6 md:gap-8 md:mt-12 pointer-events-auto">
             {/* 会話欄 */}
@@ -675,6 +722,7 @@ export default function HomePage() {
                     />
                   </svg>
                 </div>
+
                 <div className="text-left min-w-0">
                   <div className="text-white font-bold text-base lg:text-[17px] tracking-wide whitespace-nowrap">
                     学習コンテンツ
@@ -706,6 +754,7 @@ export default function HomePage() {
                     />
                   </svg>
                 </div>
+
                 <div className="min-w-0">
                   <div className="text-white font-bold text-base lg:text-[17px] tracking-wide whitespace-nowrap">
                     キャラクター一覧
@@ -746,6 +795,7 @@ export default function HomePage() {
                     ホーム画面に常駐するお気に入りのパートナーを選択できます
                   </p>
                 </div>
+
                 <button
                   type="button"
                   aria-label="モーダルを閉じる"
@@ -759,6 +809,7 @@ export default function HomePage() {
               <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[75vh] overflow-y-auto">
                 {(Object.values(CHARACTERS) as CharacterData[]).map((char) => {
                   const isSelected = char.id === favoriteId;
+
                   return (
                     <div
                       key={char.id}
@@ -781,6 +832,7 @@ export default function HomePage() {
                               <span className="font-bold text-base text-[#1E3A6E] truncate">
                                 {char.name}
                               </span>
+
                               <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-50 text-[#3B7BF6] font-medium flex-shrink-0">
                                 {char.role}
                               </span>

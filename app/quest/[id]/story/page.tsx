@@ -9,7 +9,7 @@ import React, {
 } from "react";
 
 import { useRouter, useParams, useSearchParams } from "next/navigation";
-import { User, ChevronLeft, BookOpen } from "lucide-react";
+import { ChevronLeft, BookOpen } from "lucide-react";
 import {
   getScenario,
   CharacterId,
@@ -18,15 +18,50 @@ import {
 } from "@/lib/scenarios";
 import { useAuth } from "@clerk/nextjs";
 import { getUserStorageKey } from "@/lib/user-storage";
+
 const CHARACTER_META: Record<
   CharacterId,
-  { name: string; heightClass: string }
+  {
+    name: string;
+    heightClass: string;
+    expressionScale?: Partial<Record<Expression, number>>;
+  }
 > = {
-  ren: { name: "レン", heightClass: "h-[88%] md:h-[92%]" },
-  kai: { name: "カイ", heightClass: "h-[88%] md:h-[92%]" },
-  aki: { name: "アキ", heightClass: "h-[82%] md:h-[86%]" },
-  mina: { name: "ミナ", heightClass: "h-[78%] md:h-[82%]" },
+  ren: {
+    name: "レン",
+    heightClass: "h-[88%] md:h-[92%]",
+    expressionScale: { normal: 1, smile: 1, panic: 1 },
+  },
+  kai: {
+    name: "カイ",
+    heightClass: "h-[88%] md:h-[92%]",
+    expressionScale: { normal: 1, smile: 1, panic: 1 },
+  },
+  aki: {
+    name: "アキ",
+    heightClass: "h-[82%] md:h-[86%]",
+    // ここだけ調整（まだ大きければ 0.92、小さすぎたら 0.97 など）
+    expressionScale: { normal: 0.95, smile: 1, panic: 1 },
+  },
+  mina: {
+    name: "ミナ",
+    heightClass: "h-[78%] md:h-[82%]",
+    expressionScale: { normal: 1, smile: 1, panic: 1 },
+  },
 };
+
+// 立ち位置に応じて左右反転するかどうかを判定
+function shouldFlipCharacter(
+  charId: CharacterId,
+  slot: "left" | "right",
+): boolean {
+  // kai は右にいるときだけ左右反転（左のときはそのまま）
+  if (charId === "kai") {
+    return slot === "right";
+  }
+  // aki / mina / ren は左にいるときだけ左右反転（右のときはそのまま）
+  return slot === "left";
+}
 
 // 外側：Suspense で囲んでビルドエラーを防ぐ
 export default function StoryPage() {
@@ -125,29 +160,54 @@ function StoryContent({
       };
     }
 
-    const recentTwo: CharacterId[] = [];
-    for (let i = pastLines.length - 1; i >= 0; i--) {
-      const sp = pastLines[i].speakerId;
-      if (sp !== "all" && sp !== "none" && !recentTwo.includes(sp)) {
-        recentTwo.unshift(sp);
-        if (recentTwo.length === 2) break;
+    // 2人表示(duo)：左右スロットを固定し、発言が一番古いキャラと入れ替える
+    let left: CharacterId | null = null;
+    let right: CharacterId | null = null;
+    let leftLast = -1;
+    let rightLast = -1;
+
+    pastLines.forEach((line, idx) => {
+      const sp = line.speakerId;
+      if (sp === "all" || sp === "none") return;
+
+      if (left === sp) {
+        leftLast = idx;
+      } else if (right === sp) {
+        rightLast = idx;
+      } else if (left === null) {
+        left = sp;
+        leftLast = idx;
+      } else if (right === null) {
+        right = sp;
+        rightLast = idx;
+      } else if (leftLast <= rightLast) {
+        left = sp;
+        leftLast = idx;
+      } else {
+        right = sp;
+        rightLast = idx;
+      }
+    });
+
+    for (const id of uniqueSpeakers) {
+      if (left === null && id !== right) {
+        left = id;
+      } else if (right === null && id !== left) {
+        right = id;
       }
     }
-    if (recentTwo.length < 2) {
-      for (const id of uniqueSpeakers) {
-        if (!recentTwo.includes(id)) {
-          recentTwo.push(id);
-          if (recentTwo.length === 2) break;
-        }
-      }
+
+    const chars: { id: CharacterId; expression: Expression }[] = [];
+    if (left) {
+      chars.push({ id: left, expression: latestExpressions[left] });
+    }
+    if (right) {
+      chars.push({ id: right, expression: latestExpressions[right] });
     }
 
     return {
       mode: "duo" as const,
-      chars: recentTwo.map((id) => ({
-        id,
-        expression: latestExpressions[id],
-      })),
+      chars,
     };
   }, [lines, currentIndex, currentLine]);
 
@@ -162,13 +222,11 @@ function StoryContent({
         return;
       }
 
-      // ログイン済みユーザーのみ開始情報を保存する
       if (!userId) {
         window.alert("ログイン情報を確認できません。");
         return;
       }
 
-      // ストーリー終了時にユーザーごとの開始情報を保存
       try {
         const storageKey = getUserStorageKey(userId, "gitbuddy_started_quests");
 
@@ -218,6 +276,7 @@ function StoryContent({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleNext, handlePrev, currentLine]);
+
   if (!currentLine) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-900 text-white">
@@ -232,13 +291,14 @@ function StoryContent({
       </div>
     );
   }
+
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden select-none bg-slate-900 font-sans">
       {/* ===== 1. 共通ヘッダー ===== */}
       <header className="h-16 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-6 flex items-center justify-between z-30 shrink-0 shadow-sm">
         <div className="flex items-center gap-3">
           <img
-            src="/images/team_icon.png"
+            src="/images/main_icon.png"
             alt="GitBuddy Logo"
             className="w-11 h-11 rounded-xl object-cover shadow-sm border border-slate-100"
           />
@@ -250,10 +310,6 @@ function StoryContent({
               GitHubでつながる、みんなの学習冒険
             </p>
           </div>
-        </div>
-
-        <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400">
-          <User className="w-5 h-5" />
         </div>
       </header>
 
@@ -299,25 +355,38 @@ function StoryContent({
                   : "justify-between md:px-10"
             }`}
           >
-            {stageDisplay.chars.map((char) => {
+            {stageDisplay.chars.map((char, index) => {
               const meta = CHARACTER_META[char.id];
               const isSpeaking =
                 currentLine.speakerId === char.id ||
                 currentLine.speakerId === "all";
+
+              const isFlipped =
+                stageDisplay.mode === "duo"
+                  ? shouldFlipCharacter(char.id, index === 0 ? "left" : "right")
+                  : stageDisplay.mode === "all"
+                    ? shouldFlipCharacter(char.id, index < 2 ? "left" : "right")
+                    : false;
+
+              const exprScale = meta.expressionScale?.[char.expression] ?? 1;
+              const scale = (isSpeaking ? 1.02 : 1) * exprScale;
+              const scaleX = isFlipped ? -scale : scale;
 
               return (
                 <img
                   key={char.id}
                   src={`/images/${char.id}/${char.expression}.png`}
                   alt={meta.name}
+                  style={{
+                    transform: `scale(${scaleX}, ${scale})`,
+                    transformOrigin: "bottom center",
+                  }}
                   className={`${
                     stageDisplay.mode === "all"
                       ? "h-[72%] md:h-[78%]"
                       : meta.heightClass
                   } w-auto object-contain object-bottom transition-all duration-300 ${
-                    isSpeaking
-                      ? "brightness-100 scale-[1.02] z-10"
-                      : "brightness-75 scale-100 z-0"
+                    isSpeaking ? "brightness-100 z-10" : "brightness-75 z-0"
                   }`}
                 />
               );
@@ -393,7 +462,6 @@ function StoryContent({
                       Enter / クリックで次へ
                     </span>
                     <span className="text-sm">▶</span>
-                    <span className="text-sm">▽</span>
                   </div>
                 )}
               </div>

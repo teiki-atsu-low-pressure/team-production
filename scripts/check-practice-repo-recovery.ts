@@ -60,6 +60,8 @@ function createMock({
 
           return {
             data: {
+              owner: { login: owner },
+              name,
               html_url: htmlUrl,
               template_repository: {
                 full_name: correctTemplate
@@ -86,6 +88,8 @@ function createMock({
 
           return {
             data: {
+              owner: { login: owner },
+              name,
               html_url: htmlUrl,
             },
           };
@@ -402,4 +406,238 @@ function createPrepareMock(
   console.log("OK: 保存済みリポジトリを再利用する");
 }
 
-console.log("\n全13件のテストに成功しました");
+// 14-20. レビュー指摘事項の追加テスト
+function createReviewMock({
+  saved = null as { owner: string; repo: string } | null,
+  login = owner,
+  authError = 0,
+  saveFailures = 0,
+  returnedOwner = owner,
+  returnedName = name,
+} = {}) {
+  let stored = saved;
+  let repositoryExists = saved !== null;
+  let remainingFailures = saveFailures;
+
+  const calls = {
+    read: 0,
+    auth: 0,
+    prepare: 0,
+    create: 0,
+    save: 0,
+  };
+
+  const octokit = {
+    rest: {
+      users: {
+        getAuthenticated: async () => {
+          calls.auth++;
+          if (authError) {
+            throw httpError(authError);
+          }
+          return { data: { login } };
+        },
+      },
+      repos: {
+        get: async () => {
+          if (!repositoryExists) {
+            throw httpError(404);
+          }
+          return {
+            data: {
+              owner: { login: returnedOwner },
+              name: returnedName,
+              html_url: htmlUrl,
+              template_repository: {
+                full_name: `${template.owner}/${template.repo}`,
+              },
+            },
+          };
+        },
+        createUsingTemplate: async () => {
+          calls.create++;
+          repositoryExists = true;
+          return {
+            data: {
+              owner: { login: returnedOwner },
+              name: returnedName,
+              html_url: htmlUrl,
+            },
+          };
+        },
+        listCommits: async () => ({
+          data: [{ sha: "test-commit" }],
+        }),
+      },
+    },
+  } as unknown as Octokit;
+
+  const deps: Parameters<typeof preparePracticeRepo>[4] = {
+    getPracticeRepo: async () => {
+      calls.read++;
+      return stored;
+    },
+    savePracticeRepo: async (_userId, _chapter, location) => {
+      calls.save++;
+
+      if (remainingFailures > 0) {
+        remainingFailures--;
+        throw new Error("練習用リポジトリ情報の保存に失敗しました");
+      }
+
+      stored = location;
+      return location;
+    },
+    createPracticeRepo: async (client, options) => {
+      calls.prepare++;
+      return createPracticeRepo(client, options);
+    },
+  };
+
+  return {
+    calls,
+    run: () =>
+      preparePracticeRepo(octokit, "test-clerk-user", 1, template, deps),
+    getStored: () => stored,
+    exists: () => repositoryExists,
+  };
+}
+
+// 14. 復旧後の所有者がDBと一致しない
+{
+  const saved = { owner, repo: name };
+  const mock = createReviewMock({
+    saved,
+    returnedOwner: "other-user",
+  });
+
+  const result = await mock.run();
+
+  assert.equal(result.status, 409);
+  assert.equal(mock.calls.save, 0);
+  assert.deepEqual(mock.getStored(), saved);
+
+  console.log("OK: 復旧後の所有者の不一致を検出する");
+}
+
+// 15. 復旧後のリポジトリ名がDBと一致しない
+{
+  const saved = { owner, repo: name };
+  const mock = createReviewMock({
+    saved,
+    returnedName: "other-repository",
+  });
+
+  const result = await mock.run();
+
+  assert.equal(result.status, 409);
+  assert.equal(mock.calls.save, 0);
+  assert.deepEqual(mock.getStored(), saved);
+
+  console.log("OK: 復旧後のリポジトリ名の不一致を検出する");
+}
+
+// 16. GitHubでの生成成功後にDB保存が失敗する
+{
+  const mock = createReviewMock({
+    saveFailures: 1,
+  });
+
+  await assert.rejects(mock.run, {
+    message: "練習用リポジトリ情報の保存に失敗しました",
+  });
+
+  assert.equal(mock.calls.create, 1);
+  assert.equal(mock.calls.save, 1);
+  assert.equal(mock.exists(), true);
+  assert.equal(mock.getStored(), null);
+
+  console.log("OK: リポジトリ生成後のDB保存失敗を検出する");
+}
+
+// 17. DB保存失敗後の再実行
+{
+  const mock = createReviewMock({
+    saveFailures: 1,
+  });
+
+  await assert.rejects(mock.run, {
+    message: "練習用リポジトリ情報の保存に失敗しました",
+  });
+
+  const result = await mock.run();
+
+  assert.deepEqual(result, {
+    status: 200,
+    location: { owner, repo: name },
+  });
+
+  assert.equal(mock.calls.create, 1);
+  assert.equal(mock.calls.prepare, 2);
+  assert.equal(mock.calls.save, 2);
+  assert.deepEqual(mock.getStored(), { owner, repo: name });
+
+  console.log("OK: DB保存失敗後に既存リポジトリを再利用する");
+}
+
+// 18. GitHubユーザー認証の失敗
+{
+  const saved = { owner, repo: name };
+  const mock = createReviewMock({
+    saved,
+    authError: 401,
+  });
+
+  await assert.rejects(mock.run, { status: 401 });
+
+  assert.equal(mock.calls.auth, 1);
+  assert.equal(mock.calls.prepare, 0);
+  assert.equal(mock.calls.create, 0);
+  assert.equal(mock.calls.save, 0);
+  assert.deepEqual(mock.getStored(), saved);
+
+  console.log("OK: GitHub認証失敗時は生成・保存しない");
+}
+
+// 19. GitHubユーザー情報取得時のAPI障害
+{
+  const mock = createReviewMock({
+    authError: 500,
+  });
+
+  await assert.rejects(mock.run, { status: 500 });
+
+  assert.equal(mock.calls.auth, 1);
+  assert.equal(mock.calls.prepare, 0);
+  assert.equal(mock.calls.create, 0);
+  assert.equal(mock.calls.save, 0);
+  assert.equal(mock.getStored(), null);
+
+  console.log("OK: GitHubユーザー情報取得失敗時は生成・保存しない");
+}
+
+// 20. GitHubユーザー名の大文字・小文字の違い
+{
+  const saved = {
+    owner: owner.toUpperCase(),
+    repo: name,
+  };
+
+  const mock = createReviewMock({ saved });
+
+  const result = await mock.run();
+
+  assert.deepEqual(result, {
+    status: 200,
+    location: { owner, repo: name },
+  });
+
+  assert.equal(mock.calls.prepare, 1);
+  assert.equal(mock.calls.create, 0);
+  assert.equal(mock.calls.save, 0);
+  assert.deepEqual(mock.getStored(), saved);
+
+  console.log("OK: ユーザー名の大文字・小文字の違いを許容する");
+}
+
+console.log("\n全20件のテストに成功しました");

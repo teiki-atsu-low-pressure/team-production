@@ -32,6 +32,16 @@ export async function preparePracticeRepo(
       name: savedRepo.repo,
       template,
     });
+    // 復旧したリポジトリとDBの保存情報が一致するか確認する
+    if (
+      recoveredRepo.owner.toLowerCase() !== savedRepo.owner.toLowerCase() ||
+      recoveredRepo.name.toLowerCase() !== savedRepo.repo.toLowerCase()
+    ) {
+      return {
+        status: 409,
+        error: "復旧したリポジトリと保存情報が一致しません",
+      } as const;
+    }
 
     return {
       status: recoveredRepo.created ? 201 : 200,

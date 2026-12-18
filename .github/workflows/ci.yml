@@ -40,3 +40,30 @@ jobs:
 
       - name: 書式チェック（npm run format:check）
         run: npm run format:check
+
+  backend-test:
+    name: バックエンド自動テスト
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: 依存パッケージをインストール
+        run: npm ci
+
+      - name: GitHub認証コールバックテスト
+        run: npm run github:callback:check
+
+      - name: GitHub連携状態確認テスト
+        run: npm run github:validation:check
+
+      - name: 練習用リポジトリ生成テスト
+        run: npm run repo:api:check
+
+      - name: 練習用リポジトリ復旧テスト
+        run: npm run repo:recovery:check

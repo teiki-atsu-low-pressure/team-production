@@ -29,16 +29,61 @@ export default function GitHubConnectButton() {
     popupRef.current = null;
   }
 
-  //画面を離れた場合は確認処理を停止する
+  //画面を離れた場合は認証試行を中止する
   useEffect(() => {
-    return () => {
+    const cancelOnLeave = () => {
+      const attemptId = attemptIdRef.current;
+
+      //連携状況の確認処理を停止する
       controllerRef.current?.abort();
 
+      //未完了の認証試行をサーバー側で削除する
+      if (attemptId && !cancellingRef.current) {
+        cancellingRef.current = true;
+
+        void fetch(
+          `/api/github/cancel?attemptId=${encodeURIComponent(attemptId)}`,
+          {
+            method: "POST",
+            cache: "no-store",
+            credentials: "same-origin",
+            keepalive: true,
+          },
+        ).catch(() => {
+          //画面離脱時の通信失敗による例外を防止する
+        });
+      }
+
+      //認証用の別ウィンドウを閉じる
       try {
         popupRef.current?.close();
       } catch {
         //別ウィンドウを閉じられない場合
       }
+
+      popupRef.current = null;
+      controllerRef.current = null;
+      attemptIdRef.current = null;
+    };
+
+    //ブラウザの戻る操作で画面が復元された場合
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        //古い認証処理や待機状態を引き継がない
+        window.location.reload();
+      }
+    };
+
+    //ブラウザを閉じる・再読み込みする場合
+    window.addEventListener("pagehide", cancelOnLeave);
+    window.addEventListener("pageshow", handlePageShow);
+
+    return () => {
+      window.removeEventListener("pagehide", cancelOnLeave);
+      window.removeEventListener("pageshow", handlePageShow);
+
+      //別ページへの移動などでコンポーネントが破棄された場合
+      cancelOnLeave();
     };
   }, []);
 
@@ -189,9 +234,13 @@ export default function GitHubConnectButton() {
             }
 
             //GitHub連携が完了した場合
+
             if (data.status === "connected") {
               setMessage("GitHub連携が完了しました！");
               closePopup();
+
+              //連携完了後は画面離脱時のキャンセル対象から外す
+              attemptIdRef.current = null;
 
               //ホーム画面へ自動遷移
               window.location.replace("/");
@@ -265,6 +314,7 @@ export default function GitHubConnectButton() {
           method: "POST",
           cache: "no-store",
           credentials: "same-origin",
+          keepalive: true,
           signal: AbortSignal.timeout(15000),
         },
       );

@@ -16,7 +16,8 @@ import {
   Expression,
   DialogueLine,
 } from "@/lib/scenarios";
-
+import { useAuth } from "@clerk/nextjs";
+import { getUserStorageKey } from "@/lib/user-storage";
 const CHARACTER_META: Record<
   CharacterId,
   { name: string; heightClass: string }
@@ -63,6 +64,7 @@ function StoryContent({
   isEpilogue: boolean;
 }) {
   const router = useRouter();
+  const { userId } = useAuth();
 
   const scenario = getScenario(storyId);
   const lines: DialogueLine[] = isEpilogue ? scenario.epilogue : scenario.lines;
@@ -160,18 +162,23 @@ function StoryContent({
         return;
       }
 
-      // ストーリー終了時にクエストを開始済みとして保存
+      // ログイン済みユーザーのみ開始情報を保存する
+      if (!userId) {
+        window.alert("ログイン情報を確認できません。");
+        return;
+      }
+
+      // ストーリー終了時にユーザーごとの開始情報を保存
       try {
-        const raw = window.localStorage.getItem("gitbuddy_started_quests");
+        const storageKey = getUserStorageKey(userId, "gitbuddy_started_quests");
+
+        const raw = window.localStorage.getItem(storageKey);
         const parsed = raw ? JSON.parse(raw) : [];
         const startedIds = Array.isArray(parsed) ? parsed.map(String) : [];
 
         const nextStarted = Array.from(new Set([...startedIds, storyId]));
 
-        window.localStorage.setItem(
-          "gitbuddy_started_quests",
-          JSON.stringify(nextStarted),
-        );
+        window.localStorage.setItem(storageKey, JSON.stringify(nextStarted));
 
         window.dispatchEvent(new Event("gitbuddy-storage-sync"));
       } catch (error) {
@@ -184,7 +191,7 @@ function StoryContent({
 
       router.push(`/quest/${storyId}/play`);
     }
-  }, [isLogOpen, isLastLine, router, storyId, isEpilogue]);
+  }, [isLogOpen, isLastLine, router, storyId, isEpilogue, userId]);
 
   const handlePrev = useCallback(() => {
     if (isLogOpen) return;

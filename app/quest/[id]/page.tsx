@@ -4,6 +4,8 @@ import React, { Suspense, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "@/components/Layout";
+import { useAuth } from "@clerk/nextjs";
+import { getUserStorageKey } from "@/lib/user-storage";
 import LoadingScreen from "@/components/LoadingScreen";
 
 type IconProps = { className?: string };
@@ -378,13 +380,28 @@ const Icons = {
 };
 
 export default function QuestListPage() {
+  const { isLoaded, userId } = useAuth();
+
+  if (!isLoaded || !userId) {
+    return null;
+  }
+
+  return <QuestListContent key={userId} userId={userId} />;
+}
+
+function QuestListContent({ userId }: { userId: string }) {
   const getCompletedSnapshot = useCallback(
-    () => getStorageSnapshot(COMPLETED_QUESTS_STORAGE_KEY),
-    [],
+    () =>
+      getStorageSnapshot(
+        getUserStorageKey(userId, COMPLETED_QUESTS_STORAGE_KEY),
+      ),
+    [userId],
   );
+
   const getStartedSnapshot = useCallback(
-    () => getStorageSnapshot(STARTED_QUESTS_STORAGE_KEY),
-    [],
+    () =>
+      getStorageSnapshot(getUserStorageKey(userId, STARTED_QUESTS_STORAGE_KEY)),
+    [userId],
   );
 
   const completedIds = useSyncExternalStore(

@@ -7,7 +7,7 @@ import { createPracticeRepo, PracticeRepoError } from "@/lib/practice-repo";
 import { getPracticeRepo, savePracticeRepo } from "@/lib/practice-repo/storage";
 import { isHttpError } from "@/lib/quest-check/conditions";
 import { chapter1Quests } from "@/lib/quests/chapter1";
-
+import { preparePracticeRepo } from "@/lib/practice-repo/prepare";
 const CHAPTER = 1;
 const chapter1Template = {
   owner: "teiki-atsu-low-pressure",
@@ -76,22 +76,25 @@ export async function POST(request: Request) {
       return errorResponse("GitHub と連携し直してください", 409);
     }
 
-    const savedRepo = await getPracticeRepo(userId, CHAPTER);
-    if (savedRepo) {
-      return repoResponse(savedRepo);
+    const octokit = new Octokit({ auth: token.accessToken });
+
+    const result = await preparePracticeRepo(
+      octokit,
+      userId,
+      CHAPTER,
+      chapter1Template,
+      {
+        getPracticeRepo,
+        savePracticeRepo,
+        createPracticeRepo,
+      },
+    );
+
+    if (result.status === 409) {
+      return errorResponse(result.error, result.status);
     }
 
-    const octokit = new Octokit({ auth: token.accessToken });
-    const { data: user } = await octokit.rest.users.getAuthenticated();
-    const repo = await createPracticeRepo(octokit, {
-      owner: user.login,
-      template: chapter1Template,
-    });
-    const stored = await savePracticeRepo(userId, CHAPTER, {
-      owner: repo.owner,
-      repo: repo.name,
-    });
-    return repoResponse(stored, repo.created ? 201 : 200);
+    return repoResponse(result.location, result.status);
   } catch (error) {
     if (error instanceof PracticeRepoError) {
       return errorResponse(error.message, repoErrorStatuses[error.code]);

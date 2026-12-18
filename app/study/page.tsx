@@ -485,60 +485,66 @@ export default function StudyPage() {
 
   return (
     <Layout>
-      <div className="mx-auto max-w-[1100px] px-4 py-5 md:px-8 md:py-7">
-        {/* ヘッダー行 */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="m-0 text-[1.4rem] font-bold text-[#23439c]">
-              GitHub・ターミナル用語集
-            </h1>
-            <p className="mt-1 mb-0 text-[0.85rem] text-[#5b76b8]">
-              Gitやターミナルの基本用語を、わかりやすく解説！
-            </p>
+      {/* 上部固定エリア（タイトル・検索バー・カテゴリタブ） */}
+      <div className="sticky top-0 z-10 border-b border-white/60 bg-[#e6eeff]/90 backdrop-blur-md">
+        <div className="mx-auto max-w-[1100px] px-4 pt-5 pb-4 md:px-8 md:pt-7">
+          {/* ヘッダー行 */}
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 className="m-0 text-[1.4rem] font-bold text-[#23439c]">
+                GitHub・ターミナル用語集
+              </h1>
+              <p className="mt-1 mb-0 text-[0.85rem] text-[#5b76b8]">
+                Gitやターミナルの基本用語を、わかりやすく解説！
+              </p>
+            </div>
+
+            <div className="relative flex w-full items-center sm:w-auto">
+              <input
+                type="text"
+                placeholder="🔍 用語や説明を検索..."
+                value={searchText}
+                onChange={(e) => handleSearchChange(e.target.value)}
+                className="w-full rounded-full border border-white/90 bg-white/85 py-[0.6rem] pr-10 pl-[1.2rem] text-[0.9rem] text-[#1e3a8a] shadow-[0_2px_8px_rgba(30,58,138,0.06)] outline-none focus:border-[#93b4fc] sm:w-[260px]"
+              />
+              {searchText !== "" && (
+                <button
+                  type="button"
+                  aria-label="検索をクリア"
+                  onClick={() => handleSearchChange("")}
+                  className="absolute right-3 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border-none bg-[#e6efff] text-[0.75rem] font-bold text-[#4a65a8] hover:bg-[#d0e1ff]"
+                >
+                  ×
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="relative flex w-full items-center sm:w-auto">
-            <input
-              type="text"
-              placeholder="🔍 用語や説明を検索..."
-              value={searchText}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              className="w-full rounded-full border border-white/90 bg-white/85 py-[0.6rem] pr-10 pl-[1.2rem] text-[0.9rem] text-[#1e3a8a] shadow-[0_2px_8px_rgba(30,58,138,0.06)] outline-none focus:border-[#93b4fc] sm:w-[260px]"
-            />
-            {searchText !== "" && (
-              <button
-                type="button"
-                aria-label="検索をクリア"
-                onClick={() => handleSearchChange("")}
-                className="absolute right-3 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border-none bg-[#e6efff] text-[0.75rem] font-bold text-[#4a65a8] hover:bg-[#d0e1ff]"
-              >
-                ×
-              </button>
-            )}
+          {/* カテゴリタブ */}
+          <div className="flex flex-wrap gap-2 sm:gap-3">
+            {CATEGORIES.map((category) => {
+              const isSelected = selectedCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => handleSelectCategory(category)}
+                  className={
+                    isSelected
+                      ? "cursor-pointer rounded-full border-none bg-gradient-to-r from-[#5c85ee] to-[#7ba1f7] px-[1.4rem] py-[0.55rem] text-[0.9rem] font-bold text-white shadow-[0_4px_10px_rgba(92,133,238,0.3)]"
+                      : "cursor-pointer rounded-full border border-white/90 bg-white/70 px-[1.4rem] py-[0.55rem] text-[0.9rem] font-bold text-[#4a65a8] shadow-[0_2px_6px_rgba(30,58,138,0.05)]"
+                  }
+                >
+                  {category}
+                </button>
+              );
+            })}
           </div>
         </div>
+      </div>
 
-        {/* カテゴリタブ */}
-        <div className="mb-6 flex flex-wrap gap-2 sm:gap-3">
-          {CATEGORIES.map((category) => {
-            const isSelected = selectedCategory === category;
-            return (
-              <button
-                key={category}
-                type="button"
-                onClick={() => handleSelectCategory(category)}
-                className={
-                  isSelected
-                    ? "cursor-pointer rounded-full border-none bg-gradient-to-r from-[#5c85ee] to-[#7ba1f7] px-[1.4rem] py-[0.55rem] text-[0.9rem] font-bold text-white shadow-[0_4px_10px_rgba(92,133,238,0.3)]"
-                    : "cursor-pointer rounded-full border border-white/90 bg-white/70 px-[1.4rem] py-[0.55rem] text-[0.9rem] font-bold text-[#4a65a8] shadow-[0_2px_6px_rgba(30,58,138,0.05)]"
-                }
-              >
-                {category}
-              </button>
-            );
-          })}
-        </div>
-
+      {/* 下部スクロールエリア */}
+      <div className="mx-auto max-w-[1100px] px-4 pt-6 pb-5 md:px-8 md:pb-7">
         {/* コンテンツ2カラム（スマホでは縦並び） */}
         <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[320px_1fr]">
           {/* 左側：用語リストカード */}

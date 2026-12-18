@@ -607,7 +607,7 @@ async function HintContent({ params }: Props) {
               {/* 右下「クエストに戻る」ボタン */}
               <div className="mt-7 flex justify-end">
                 <Link
-                  href={data.backHref}
+                  href={`/quest/${id}/play`}
                   className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#4e78e8] to-[#7ba1f7] px-7 py-3 text-sm font-bold text-white shadow-[0_6px_18px_rgba(78,120,232,0.35)] transition hover:opacity-95 md:text-base"
                 >
                   <span>＜</span>

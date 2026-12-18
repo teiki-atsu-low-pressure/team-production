@@ -490,7 +490,7 @@ function QuestListContent({ userId }: { userId: string }) {
                     return (
                       <Link
                         key={quest.id}
-                        href={`/quest/${quest.id}/${isInProgress ? "play" : "story"}`}
+                        href={`/quest/${quest.id}/${isCompleted ? "clear" : isInProgress ? "play" : "story"}`}
                         title={`達成ゴール：${quest.goal}`}
                         className={`relative overflow-hidden rounded-[18px] p-4 flex flex-col justify-between min-h-[144px] transition-all duration-200 hover:-translate-y-0.5 group ${
                           isHighlighted

@@ -6,6 +6,7 @@ import React, {
   useEffect,
   useCallback,
   useMemo,
+  useSyncExternalStore,
 } from "react";
 
 import { useRouter, useParams, useSearchParams } from "next/navigation";
@@ -18,6 +19,19 @@ import {
 } from "@/lib/scenarios";
 import { useAuth } from "@clerk/nextjs";
 import { getUserStorageKey } from "@/lib/user-storage";
+import QuestProgressGuard from "@/components/QuestProgressGuard";
+
+function subscribeQuestProgress(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener("gitbuddy-storage-sync", onStoreChange);
+  window.addEventListener("pageshow", onStoreChange);
+
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener("gitbuddy-storage-sync", onStoreChange);
+    window.removeEventListener("pageshow", onStoreChange);
+  };
+}
 
 const CHARACTER_META: Record<
   CharacterId,
@@ -82,11 +96,16 @@ function StoryParamWrapper() {
   const isEpilogue = searchParams?.get("phase") === "epilogue";
 
   return (
-    <StoryContent
-      key={`${storyId}-${isEpilogue ? "epilogue" : "intro"}`}
-      storyId={storyId}
-      isEpilogue={isEpilogue}
-    />
+    <QuestProgressGuard
+      questId={storyId}
+      mode={isEpilogue ? "epilogue" : "story"}
+    >
+      <StoryContent
+        key={`${storyId}-${isEpilogue ? "epilogue" : "intro"}`}
+        storyId={storyId}
+        isEpilogue={isEpilogue}
+      />
+    </QuestProgressGuard>
   );
 }
 
@@ -106,6 +125,25 @@ function StoryContent({
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isLogOpen, setIsLogOpen] = useState(false);
+
+  const isCompleted = useSyncExternalStore(
+    subscribeQuestProgress,
+    () => {
+      if (!userId) return false;
+
+      try {
+        const raw = window.localStorage.getItem(
+          getUserStorageKey(userId, "gitbuddy_completed_quests"),
+        );
+        const parsed: unknown = raw ? JSON.parse(raw) : [];
+
+        return Array.isArray(parsed) && parsed.map(String).includes(storyId);
+      } catch {
+        return false;
+      }
+    },
+    () => false,
+  );
 
   const currentLine = lines[currentIndex] ?? lines[0];
   const isLastLine = currentIndex === lines.length - 1;
@@ -215,10 +253,12 @@ function StoryContent({
     if (isLogOpen) return;
 
     if (!isLastLine) {
-      setCurrentIndex((prev) => prev + 1);
+      setCurrentIndex((prev) => Math.min(prev + 1, lines.length - 1));
     } else {
       if (isEpilogue) {
-        router.push(`/quest/${storyId}`);
+        setCurrentIndex(0);
+        setIsLogOpen(false);
+        router.replace(`/quest/${storyId}`);
         return;
       }
 
@@ -228,6 +268,28 @@ function StoryContent({
       }
 
       try {
+        // クリア済みの場合は再プレイせず、クリア画面へ戻る
+        const completedKey = getUserStorageKey(
+          userId,
+          "gitbuddy_completed_quests",
+        );
+
+        const completedRaw = window.localStorage.getItem(completedKey);
+        const completedParsed: unknown = completedRaw
+          ? JSON.parse(completedRaw)
+          : [];
+
+        if (!Array.isArray(completedParsed)) {
+          throw new Error("クリア情報の形式が正しくありません。");
+        }
+
+        if (completedParsed.map(String).includes(storyId)) {
+          setCurrentIndex(0);
+          setIsLogOpen(false);
+          router.replace(`/quest/${storyId}/clear`);
+          return;
+        }
+
         const storageKey = getUserStorageKey(userId, "gitbuddy_started_quests");
 
         const raw = window.localStorage.getItem(storageKey);
@@ -247,9 +309,17 @@ function StoryContent({
         return;
       }
 
-      router.push(`/quest/${storyId}/play`);
+      router.replace(`/quest/${storyId}/play`);
     }
-  }, [isLogOpen, isLastLine, router, storyId, isEpilogue, userId]);
+  }, [
+    isLogOpen,
+    isLastLine,
+    router,
+    storyId,
+    isEpilogue,
+    userId,
+    lines.length,
+  ]);
 
   const handlePrev = useCallback(() => {
     if (isLogOpen) return;
@@ -454,7 +524,10 @@ function StoryContent({
               >
                 {isLastLine && !isEpilogue ? (
                   <span className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-sm px-5 py-1.5 rounded-full shadow-lg transition">
-                    {scenario.questButtonLabel} ▶
+                    {isCompleted
+                      ? "クリア画面へ戻る"
+                      : scenario.questButtonLabel}{" "}
+                    ▶
                   </span>
                 ) : (
                   <div className="flex items-center gap-2 animate-pulse">

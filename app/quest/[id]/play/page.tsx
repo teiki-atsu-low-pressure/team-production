@@ -9,6 +9,7 @@ import type { QuestCheckResult } from "@/lib/quest-check";
 import { useAuth } from "@clerk/nextjs";
 import { getUserStorageKey } from "@/lib/user-storage";
 import LoadingScreen from "@/components/LoadingScreen";
+import QuestProgressGuard from "@/components/QuestProgressGuard";
 
 // ★ キャラクターごとの画像と顔アップ位置をここで一括管理（全話共通）
 const CHARACTER_CONFIG: Record<string, { image: string; avatarClass: string }> =
@@ -618,11 +619,13 @@ function QuestPlayRoute() {
   }
 
   return (
-    <QuestPlayContent
-      key={`${userId}:${questId}`}
-      questId={questId}
-      userId={userId}
-    />
+    <QuestProgressGuard questId={questId} mode="play">
+      <QuestPlayContent
+        key={`${userId}:${questId}`}
+        questId={questId}
+        userId={userId}
+      />
+    </QuestProgressGuard>
   );
 }
 function QuestPlayContent({

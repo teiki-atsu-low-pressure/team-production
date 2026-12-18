@@ -2,7 +2,7 @@
 
 GitBuddy のフロントエンドとバックエンドを接続するための仕様書です。
 
-このドキュメントは develop ブランチの実装を基準とします。
+このドキュメントは現在の実装および本 PR の変更内容を基準とします。
 API の仕様を変更した場合は、このドキュメントも更新してください。
 
 ## API 一覧
@@ -12,7 +12,7 @@ API の仕様を変更した場合は、このドキュメントも更新して�
 | GET | `/api/github/authorize` | GitHub OAuth 認証開始 | 実装済み |
 | GET | `/api/github/callback` | GitHub OAuth コールバック | 実装済み |
 | POST | `/api/practice-repo` | 練習用リポジトリの準備 | 実装済み |
-| 未確定 | `/api/quest-check` | クエスト達成判定 | API 未実装 |
+| POST | `/api/quest-check` | クエスト達成判定 | 実装済み（画面未接続） |
 
 ## 共通仕様
 
@@ -201,7 +201,7 @@ GitHub のテンプレートから練習用リポジトリを作成する。
 - GitHub との連携が完了していること
 - 有効な GitHub ユーザーアクセストークンが存在すること
 - Installation ID が登録されていること
-- 第 1 章のクエストであること
+- 第 1〜3 章のクエストであること
 
 ### リクエストヘッダー
 
@@ -221,20 +221,31 @@ Content-Type: application/json
 |---|---|---|---|
 | `questId` | string | 必須 | クエスト ID |
 
-プレイ画面の番号である `1`、`2`、`3` と、
+プレイ画面のクエスト ID（`1`〜`9`）と、
 第 1 章のクエスト定義に登録されている ID に対応する。
 
 ### リポジトリ情報
 
 | 項目 | 内容 |
 |---|---|
-| 対象章 | 第 1 章 |
+| 対象章 | 第 1〜3 章 |
 | テンプレート所有者 | `teiki-atsu-low-pressure` |
-| テンプレート名 | `gitbuddy-chapter1-template` |
-| 練習用リポジトリ名 | `gitbuddy-chapter1` |
+| テンプレート名 | `gitbuddy-chapter1-template`、`gitbuddy-chapter2-template`、`gitbuddy-chapter3-template` |
+| 練習用リポジトリ名 | `gitbuddy-chapter1`、`gitbuddy-chapter2`、`gitbuddy-chapter3` |
 | 公開設定 | public |
 
 ユーザーごと、章ごとに練習用リポジトリ情報を保存する。
+
+| 対象章 | クエスト ID | テンプレート名 | 練習用リポジトリ名 |
+|---|---|---|---|
+| 第 1 章 | 1〜3 | `gitbuddy-chapter1-template` | `gitbuddy-chapter1` |
+| 第 2 章 | 4〜6 | `gitbuddy-chapter2-template` | `gitbuddy-chapter2` |
+| 第 3 章 | 7〜9 | `gitbuddy-chapter3-template` | `gitbuddy-chapter3` |
+
+同じ章のクエストでは、同一の練習用リポジトリを再利用する。
+
+GitHub の認証済みユーザーと保存済みリポジトリの所有者を照合し、
+一致しない場合は HTTP 409 を返す。
 
 ### 処理内容
 
@@ -244,9 +255,9 @@ Content-Type: application/json
 4. クエスト ID を確認する
 5. GitHub のアクセストークンを確認する
 6. Installation ID を確認する
-7. 保存済みのリポジトリ情報を取得する
-8. 保存済みの場合はその情報を返す
-9. 未保存の場合は GitHub ユーザー情報を取得する
+7. GitHub ユーザー情報を取得する
+8. 対象章の保存済みリポジトリ情報を取得する
+9. 保存済みの場合は所有者を照合して情報を返す
 10. テンプレートからリポジトリを作成または再利用する
 11. リポジトリ情報を Supabase に保存する
 12. リポジトリ情報を返す
@@ -276,8 +287,8 @@ Content-Type: application/json
 | 400 | 不正な JSON、クエスト ID の不足 |
 | 401 | 未ログイン |
 | 403 | GitHub の操作権限不足 |
-| 404 | 第 1 章以外、または存在しないクエスト |
-| 409 | GitHub 未連携、再連携が必要、リポジトリ名の競合 |
+| 404 | 存在しないクエスト |
+| 409 | GitHub 未連携、再連携が必要、リポジトリ名の競合、所有者の不一致 |
 | 415 | Content-Type が application/json ではない |
 | 500 | リポジトリ準備処理の失敗 |
 | 502 | テンプレートが見つからない |
@@ -323,9 +334,18 @@ HTTP 200 と 201 はどちらも正常終了として扱う。
 HTTP 409 は複数の原因で返されるため、
 ステータスコードだけで再連携が必要と判断しないこと。
 
+### 動作確認状況
+
+- 全 3 章の練習用リポジトリ生成を確認済み
+- 同じ章のリポジトリ再利用を確認済み
+- 第 2 章の初回生成時間：13.4 秒
+- 第 3 章の初回生成時間：10.8 秒
+- 保存済みリポジトリの再利用時間：約 0.8〜1.3 秒
+- 上記の時間はローカル開発環境での計測結果であり、保証値ではない
+
 ### 現在の制限事項
 
-- 第 1 章のみ対応している
+
 - 保存済みリポジトリの存在確認は行っていない
 - GitHub 上でリポジトリを削除した場合の復旧処理は未反映
 - Installation ID の登録有無を確認するが、実際のインストール状態までは確認していない
@@ -333,22 +353,190 @@ HTTP 409 は複数の原因で返されるため、
 
 ## クエスト達成判定
 
-### 実装状況
+### エンドポイント
 
-クエストの達成条件と判定処理は実装されているが、
-現在の develop には HTTP API のルートが存在しない。
+`POST /api/quest-check`
 
-関連ファイル：
+実装ファイル：
 
+- [app/api/quest-check/route.ts](../app/api/quest-check/route.ts)
 - [lib/quests/](../lib/quests/)
 - [lib/quest-check/](../lib/quest-check/)
 
-### 注意事項
+### 用途
 
-- API のリクエスト・レスポンス仕様は担当者と調整する
-- API が完成するまでは実際の HTTP API として利用できない
-- フロントエンドのモック処理を無条件に無効化しない
+GitHub 上の練習用リポジトリを参照し、
+クエストに設定された達成条件を満たしているか判定する。
+
+### 利用条件
+
+- Clerk にログインしていること
+- GitHub との連携が完了していること
+- 有効な GitHub ユーザーアクセストークンが存在すること
+- Installation ID が登録されていること
+- 練習用リポジトリが準備されていること
+- 第 1 章のクエストであること
+
+### リクエストヘッダー
+
+```text
+Content-Type: application/json
+```
+
+### リクエストボディ
+
+```json
+{
+  "questId": "1",
+  "owner": "example-user",
+  "repo": "gitbuddy-chapter1"
+}
+```
+
+| 項目 | 型 | 必須 | 内容 |
+|---|---|---|---|
+| `questId` | string | 必須 | クエスト ID |
+| `owner` | string | 必須 | リポジトリの所有者 |
+| `repo` | string | 必須 | リポジトリ名 |
+
+### 対応するクエスト ID
+
+| プレイ画面の ID | バックエンドのクエスト ID | 判定条件 |
+|---|---|---|
+| `1` | `chapter1-first-push` | コミットの Push |
+| `2` | `chapter1-create-branch` | ブランチの作成 |
+| `3` | `chapter1-first-pr` | ブランチと Pull Request の作成 |
+
+現在のバックエンドのクエスト定義は暫定的なものであり、
+プレイ画面のミッション内容とは一致していない場合がある。
+
+### 処理内容
+
+1. Clerk のログイン状態を確認する
+2. Content-Type を確認する
+3. JSON の形式と必須項目を確認する
+4. クエスト ID を確認する
+5. GitHub のアクセストークンを確認する
+6. Installation ID を確認する
+7. 保存済みの練習用リポジトリ情報を取得する
+8. リクエストされたリポジトリと保存済みの情報を照合する
+9. GitHub ユーザー情報とリポジトリ所有者を確認する
+10. GitHub API を使用して達成条件を判定する
+11. 判定結果を返す
+
+### 正常時のレスポンス
+
+```json
+{
+  "questId": "1",
+  "passed": true,
+  "checks": [
+    {
+      "type": "commits_pushed",
+      "passed": true,
+      "message": "達成条件を満たしています"
+    }
+  ]
+}
+```
+
+上記の message はレスポンス形式を示すための例とする。
+
+| 項目 | 型 | 内容 |
+|---|---|---|
+| `questId` | string | リクエストされたクエスト ID |
+| `passed` | boolean | すべての達成条件を満たしているか |
+| `checks` | array | 各達成条件の判定結果 |
+| `checks[].type` | string | 達成条件の種類 |
+| `checks[].passed` | boolean | 個別の達成条件を満たしているか |
+| `checks[].message` | string | 判定結果のメッセージ |
+
+達成条件を満たしていない場合も HTTP 200 を返す。
+その場合は passed が false となる。
+
+### HTTP ステータス
+
+| ステータス | 内容 |
+|---|---|
+| 200 | 達成判定処理の正常終了 |
+| 400 | 不正な JSON、必須項目の不足 |
+| 401 | 未ログイン |
+| 403 | リポジトリ情報の不一致、GitHub の操作権限不足 |
+| 404 | 存在しないクエスト、リポジトリが見つからない |
+| 409 | GitHub 未連携、再連携が必要、練習用リポジトリ未準備 |
+| 415 | Content-Type が application/json ではない |
+| 500 | 達成判定処理の失敗 |
+
+### 呼び出し例
+
+```ts
+async function checkQuest(
+  questId: string,
+  owner: string,
+  repo: string,
+) {
+  const response = await fetch("/api/quest-check", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      questId,
+      owner,
+      repo,
+    }),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      data.error ?? "クエストの達成判定に失敗しました",
+    );
+  }
+
+  return data;
+}
+```
+
+### フロントエンドとの接続状況
+
+練習用リポジトリの生成とクエスト達成判定の
+モック切り替えを分離している。
+
+| 機能 | 第 1 章 | 第 2・3 章 |
+|---|---|---|
+| GitHub アカウント連携 | 実 API | 実 API |
+| 練習用リポジトリ生成 | 実 API | 実 API |
+| エディター操作 | 疑似操作 | 疑似操作 |
+| ターミナル操作 | 疑似操作 | 疑似操作 |
+| クエスト達成判定 | 疑似操作に基づく判定 | 疑似操作に基づく判定 |
+
+現在のプレイ画面では以下の変数で制御する。
+
+- `USE_MOCK_REPO_API`：練習用リポジトリ生成の切り替え
+- `USE_MOCK_QUEST_CHECK_API`：クエスト達成判定の切り替え
+
+疑似ターミナルの操作は実際の GitHub リポジトリに
+反映されないため、プレイ画面では実 API による
+達成判定を有効化していない。
+
+### 動作確認状況
+
+- 未ログイン時に HTTP 401 が返ることを確認済み
+- 全 3 章・全 9 話を疑似ターミナルでクリアできることを確認済み
+- TypeScript、Lint、Build の確認済み
+- 実 API の正常系・各エラーケースの検証は未完了
+
+### 現在の制限事項
+
+- 第 1 章のみ対応している
+- バックエンドの達成条件は暫定的な定義である
+- 現在のプレイ画面では達成判定 API を使用していない
+- 疑似ターミナルの操作結果を直接判定する API ではない
 - GitHub 上で確認できないローカル操作は直接判定できない
+- クエスト進捗のデータベース保存はこの API では行わない
+- 実 API の利用方針はチーム内で調整する
 
 ## データベース
 
@@ -379,6 +567,37 @@ npm run github:callback:check
 ```bash
 npm run github:user-installation:check
 ```
+### クエスト達成判定 API
+
+開発サーバーを起動する。
+
+```bash
+npm run dev
+```
+
+未ログイン状態で API を呼び出す。
+
+```powershell
+curl.exe -i -X POST http://localhost:3000/api/quest-check -H "Content-Type: application/json" -d "{}"
+```
+
+HTTP 401 と以下のレスポンスが返ることを確認する。
+
+```json
+{
+  "error": "ログインが必要です"
+}
+```
+
+### クエストプレイ画面
+
+- 全 3 章の練習用リポジトリを生成できること
+- GitHub 上の練習用リポジトリを開けること
+- 疑似ターミナルで Git 操作を実行できること
+- 全 9 話をクリアできること
+- 達成条件を満たしていない場合はクリアできないこと
+- 第 2 章・第 3 章の既存機能に影響がないこと
+
 
 ### 品質チェック
 

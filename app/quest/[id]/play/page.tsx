@@ -10,9 +10,6 @@ import { useAuth } from "@clerk/nextjs";
 import { getUserStorageKey } from "@/lib/user-storage";
 import LoadingScreen from "@/components/LoadingScreen";
 
-// ★ バックエンドのAPIが完成して繋ぐときは false に変更してください
-const USE_MOCK_API = true;
-
 // ★ キャラクターごとの画像と顔アップ位置をここで一括管理（全話共通）
 const CHARACTER_CONFIG: Record<string, { image: string; avatarClass: string }> =
   {
@@ -640,8 +637,14 @@ function QuestPlayContent({
   const questNumber = Number(questId);
   const episodeNumber = ((questNumber - 1) % 3) + 1;
   const questLabel = `Quest ${String(episodeNumber).padStart(2, "0")}`;
-
   const quest = QUEST_MASTER[questId];
+
+  // 全3章で実際の練習用リポジトリを生成する。
+  const USE_MOCK_REPO_API = false;
+
+  // クエストの達成判定は疑似ターミナルの操作結果を使用する。
+  const USE_MOCK_QUEST_CHECK_API = true;
+
   const character =
     CHARACTER_CONFIG[quest.characterName] ?? CHARACTER_CONFIG["カイ"];
   const characterDialogue = (messages: Record<string, string>) =>
@@ -815,6 +818,16 @@ ${quest.description}`;
     ]);
 
     const savedProgress = loadQuestProgress(userId, questId);
+
+    // 旧デモモードのリポジトリ情報は復元しない。
+    // エディターやミッションの進捗は維持する。
+    if (
+      savedProgress?.repoInfo &&
+      savedProgress.repoInfo.owner === "gitbuddy-user" &&
+      /^gitbuddy-quest-0[1-9]$/.test(savedProgress.repoInfo.repo)
+    ) {
+      savedProgress.repoInfo = null;
+    }
 
     if (savedProgress) {
       if (savedProgress.repoInfo !== undefined) {
@@ -2141,7 +2154,7 @@ ${quest.description}`;
 
     setIsGeneratingRepo(true);
     try {
-      if (USE_MOCK_API) {
+      if (USE_MOCK_REPO_API) {
         await new Promise((resolve) => setTimeout(resolve, 600));
         if (!isMountedRef.current) return;
         const mockData = {
@@ -2174,7 +2187,13 @@ ${quest.description}`;
       if (!isMountedRef.current) return;
 
       if (!res.ok) {
-        throw new Error("リポジトリの自動生成に失敗しました");
+        const errData = await res.json().catch(() => null);
+
+        throw new Error(
+          typeof errData?.error === "string" && errData.error.trim()
+            ? errData.error
+            : "リポジトリの自動生成に失敗しました",
+        );
       }
 
       const data = await res.json();
@@ -2254,7 +2273,7 @@ ${quest.description}`;
 
     let isCleared = false;
     try {
-      if (USE_MOCK_API) {
+      if (USE_MOCK_QUEST_CHECK_API) {
         await new Promise((resolve) => setTimeout(resolve, 800));
         if (!isMountedRef.current) return;
         if (
@@ -2325,17 +2344,21 @@ ${quest.description}`;
         }),
       });
       if (!isMountedRef.current) return;
-
       if (!res.ok) {
-        const errData = await res.json();
+        const errData = await res.json().catch(() => null);
         if (!isMountedRef.current) return;
+
+        const errorMessage =
+          typeof errData?.error === "string" && errData.error.trim()
+            ? errData.error
+            : "クエストの達成判定に失敗しました。";
 
         setDialogue(
           characterDialogue({
-            カイ: `確認中にエラーが出たみたいだぞ：${errData.message}`,
-            アキ: `確認中にエラーが出たみたいだね！：${errData.message}`,
-            レン: `確認中にエラーが出たみたいだ：${errData.message}`,
-            ミナ: `確認中にエラーが出たみたいだよ！：${errData.message}`,
+            カイ: `確認中にエラーが出たみたいだぞ：${errorMessage}`,
+            アキ: `確認中にエラーが出たみたいだね！：${errorMessage}`,
+            レン: `確認中にエラーが出たみたいだ：${errorMessage}`,
+            ミナ: `確認中にエラーが出たみたいだよ！：${errorMessage}`,
           }),
         );
         return;
@@ -2610,24 +2633,26 @@ ${quest.description}`;
 
                     <a
                       href={
-                        !USE_MOCK_API && repoInfo ? repoInfo.url : undefined
+                        !USE_MOCK_REPO_API && repoInfo
+                          ? repoInfo.url
+                          : undefined
                       }
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-disabled={USE_MOCK_API || !repoInfo}
+                      aria-disabled={USE_MOCK_REPO_API || !repoInfo}
                       onClick={(e) => {
-                        if (USE_MOCK_API || !repoInfo) {
+                        if (USE_MOCK_REPO_API || !repoInfo) {
                           e.preventDefault();
                         }
                       }}
                       className={`w-full py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border transition ${
-                        !USE_MOCK_API && repoInfo
+                        !USE_MOCK_REPO_API && repoInfo
                           ? "bg-white hover:bg-blue-50 text-blue-700 border-blue-300 shadow-sm"
                           : "bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed"
                       }`}
                     >
                       <span>
-                        {USE_MOCK_API
+                        {USE_MOCK_REPO_API
                           ? "② GitHubで開く（デモモード）"
                           : "② GitHubでリポジトリを開く ↗"}
                       </span>

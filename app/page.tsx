@@ -3,10 +3,11 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { isGitHubConnected } from "@/lib/github-connection-status";
 import HomeContent from "./HomeContent";
+import LoadingScreen from "@/components/LoadingScreen";
 
 export default function HomePage() {
   return (
-    <Suspense fallback={<p>ログイン状態を確認中…</p>}>
+    <Suspense fallback={<LoadingScreen />}>
       <AuthenticatedHomePage />
     </Suspense>
   );

@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Layout } from "@/components/Layout";
+import LoadingScreen from "@/components/LoadingScreen";
 
 type IconProps = { className?: string };
 
@@ -398,27 +399,13 @@ export default function QuestListPage() {
     getServerSnapshot,
   );
 
-  // クリック時に「開始済み」として即時記録するヘルパー
-  const handleQuestClick = (questId: string) => {
-    try {
-      const nextStarted = Array.from(new Set([...startedIds, questId]));
-      window.localStorage.setItem(
-        STARTED_QUESTS_STORAGE_KEY,
-        JSON.stringify(nextStarted),
-      );
-      window.dispatchEvent(new Event(STORAGE_SYNC_EVENT));
-    } catch {
-      // 保存失敗時は遷移のみ続行
-    }
-  };
-
   // 全9話をフラット化して「次に挑戦すべきクエスト（未クリアの最初）」を特定
   const allQuests = CHAPTERS.flatMap((chapter) => chapter.quests);
   const nextQuestId =
     allQuests.find((q) => !completedIds.includes(q.id))?.id ?? null;
 
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#edf3fe]" />}>
+    <Suspense fallback={<LoadingScreen />}>
       <Layout>
         <div className="max-w-[1200px] mx-auto space-y-5 text-[#1e3a8a]">
           <section className="relative h-[168px] rounded-[24px] overflow-hidden border border-white/90 shadow-[0_6px_24px_rgba(30,58,138,0.07)] bg-gradient-to-r from-[#e3ecfd] via-[#ecf2fe] to-[#d7e5fc] group">
@@ -486,8 +473,7 @@ export default function QuestListPage() {
                     return (
                       <Link
                         key={quest.id}
-                        href={`/quest/${quest.id}/play`}
-                        onClick={() => handleQuestClick(quest.id)}
+                        href={`/quest/${quest.id}/${isInProgress ? "play" : "story"}`}
                         title={`達成ゴール：${quest.goal}`}
                         className={`relative overflow-hidden rounded-[18px] p-4 flex flex-col justify-between min-h-[144px] transition-all duration-200 hover:-translate-y-0.5 group ${
                           isHighlighted

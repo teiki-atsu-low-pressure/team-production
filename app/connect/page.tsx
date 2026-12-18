@@ -42,7 +42,7 @@ async function AuthenticatedConnectPage() {
           className="flex items-center gap-3 text-inherit no-underline"
         >
           <Image
-            src="/images/team_icon.png"
+            src="/images/main_icon.png"
             alt="GitBuddy ロゴ"
             width={56}
             height={56}
@@ -89,7 +89,7 @@ async function AuthenticatedConnectPage() {
           <div className="mb-3.5 flex items-center justify-center gap-2 rounded-full bg-white/30 px-2.5 py-1.5 backdrop-blur-[3px] sm:gap-3.5 sm:px-5">
             <div className="flex items-center gap-2">
               <Image
-                src="/images/team_icon.png"
+                src="/images/main_icon.png"
                 alt="GitBuddy"
                 width={52}
                 height={52}

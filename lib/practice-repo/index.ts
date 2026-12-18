@@ -75,7 +75,12 @@ export async function createPracticeRepo(
       private: visibility === "private",
     });
     await waitUntilReady(octokit, owner, name);
-    return { owner, name, htmlUrl: data.html_url, created: true };
+    return {
+      owner: data.owner.login,
+      name: data.name,
+      htmlUrl: data.html_url,
+      created: true,
+    };
   } catch (error) {
     // 422: 確かめた後に、同じ名前のリポジトリが作られた（二度押しなど）。もう一度確かめる
     if (isHttpError(error, 422)) {
@@ -132,7 +137,12 @@ async function findExisting(
       `${owner}/${name} という名前のリポジトリがすでにある（GitBuddy で作ったものではない）`,
     );
   }
-  return { owner, name, htmlUrl: data.html_url, created: false };
+  return {
+    owner: data.owner.login,
+    name: data.name,
+    htmlUrl: data.html_url,
+    created: false,
+  };
 }
 
 /** 最初のコミットが見えるまで待つ。時間内に見えなければエラー */

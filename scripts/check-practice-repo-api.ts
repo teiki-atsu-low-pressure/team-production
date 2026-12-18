@@ -249,6 +249,39 @@ async function main() {
   assert.equal(caseInsensitive.status, 200);
 
   console.log("OK: GitHubユーザー名の大文字・小文字の違いを許容する");
+  // 12～14. 各章の削除済みリポジトリを復旧
+  for (const [chapter, questId] of [
+    [1, "1"],
+    [2, "4"],
+    [3, "7"],
+  ] as const) {
+    const mock = createMock();
+    const config = CHAPTER_CONFIG[chapter];
+
+    await mock.prepare(questId);
+
+    mock.repositories.delete(config.repoName);
+
+    const restored = await mock.prepare(questId);
+
+    assert.deepEqual(restored, {
+      status: 201,
+      location: {
+        owner: mock.owner,
+        repo: config.repoName,
+      },
+    });
+
+    assert.equal(mock.calls.create, 2);
+    assert.equal(mock.calls.save, 1);
+
+    assert.equal(
+      mock.repositories.get(config.repoName),
+      `${config.template.owner}/${config.template.repo}`,
+    );
+
+    console.log(`OK: 第${chapter}章の削除済みリポジトリを復旧できる`);
+  }
 
   console.log("\nすべてOK. 練習用リポジトリ準備処理の確認に成功しました");
 }

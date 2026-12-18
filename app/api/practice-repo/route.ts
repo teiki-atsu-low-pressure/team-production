@@ -125,7 +125,7 @@ export async function POST(request: Request) {
       },
     );
 
-    if ("error" in result) {
+    if (result.status === 404 || result.status === 409) {
       return errorResponse(result.error, result.status);
     }
 

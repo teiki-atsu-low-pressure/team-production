@@ -8,7 +8,7 @@ import React, {
   useMemo,
   useSyncExternalStore,
 } from "react";
-
+import Image from "next/image";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
 import { ChevronLeft, BookOpen } from "lucide-react";
 import {
@@ -32,6 +32,33 @@ function subscribeQuestProgress(onStoreChange: () => void) {
     window.removeEventListener("pageshow", onStoreChange);
   };
 }
+
+// キャラクター画像の元サイズ
+const CHARACTER_IMAGE_SIZES = {
+  aki: {
+    normal: { width: 611, height: 635 },
+    panic: { width: 612, height: 688 },
+    smile: { width: 656, height: 680 },
+  },
+  kai: {
+    normal: { width: 896, height: 1200 },
+    panic: { width: 896, height: 1200 },
+    smile: { width: 896, height: 1200 },
+  },
+  mina: {
+    normal: { width: 702, height: 768 },
+    panic: { width: 794, height: 768 },
+    smile: { width: 687, height: 768 },
+  },
+  ren: {
+    normal: { width: 896, height: 1200 },
+    panic: { width: 896, height: 1200 },
+    smile: { width: 896, height: 1200 },
+  },
+} satisfies Record<
+  CharacterId,
+  Record<Expression, { width: number; height: number }>
+>;
 
 const CHARACTER_META: Record<
   CharacterId,
@@ -367,9 +394,11 @@ function StoryContent({
       {/* ===== 1. 共通ヘッダー ===== */}
       <header className="h-16 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-6 flex items-center justify-between z-30 shrink-0 shadow-sm">
         <div className="flex items-center gap-3">
-          <img
+          <Image
             src="/images/main_icon.png"
             alt="GitBuddy Logo"
+            width={44}
+            height={44}
             className="w-11 h-11 rounded-xl object-cover shadow-sm border border-slate-100"
           />
           <div>
@@ -388,10 +417,12 @@ function StoryContent({
         onClick={handleNext}
         className="relative flex-1 w-full h-full overflow-hidden cursor-pointer"
       >
-        <img
+        <Image
           src="/images/default.jpg"
           alt="背景"
-          className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
+          fill
+          sizes="100vw"
+          className="object-cover object-center pointer-events-none"
         />
 
         {/* 上部コントロールバー */}
@@ -441,12 +472,16 @@ function StoryContent({
               const exprScale = meta.expressionScale?.[char.expression] ?? 1;
               const scale = (isSpeaking ? 1.02 : 1) * exprScale;
               const scaleX = isFlipped ? -scale : scale;
+              const imageSize = CHARACTER_IMAGE_SIZES[char.id][char.expression];
 
               return (
-                <img
+                <Image
                   key={char.id}
                   src={`/images/${char.id}/${char.expression}.png`}
                   alt={meta.name}
+                  width={imageSize.width}
+                  height={imageSize.height}
+                  unoptimized
                   style={{
                     transform: `scale(${scaleX}, ${scale})`,
                     transformOrigin: "bottom center",

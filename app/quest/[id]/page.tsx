@@ -410,17 +410,17 @@ export default function QuestListPage() {
         <div className="max-w-[1200px] mx-auto space-y-5 text-[#1e3a8a]">
           <section className="relative h-[168px] rounded-[24px] overflow-hidden border border-white/90 shadow-[0_6px_24px_rgba(30,58,138,0.07)] bg-gradient-to-r from-[#e3ecfd] via-[#ecf2fe] to-[#d7e5fc] group">
             <Image
-              src="/images/gitbuddy-characters.jpg"
+              src="/images/gitbuddy-characters.png"
               alt="4人の仲間キャラクターイラスト"
               fill
               priority
-              className="object-cover object-[86%_22%] pointer-events-none transition-transform duration-700 group-hover:scale-[1.02]"
+              className="object-cover object-center pointer-events-none transition-transform duration-700 group-hover:scale-[1.02]"
             />
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
                 background:
-                  "linear-gradient(90deg, #e4edfd 0%, #e7effe 36%, rgba(231,239,254,0.82) 48%, rgba(231,239,254,0) 64%)",
+                  "linear-gradient(90deg, #e4edfd 0%, rgba(231,239,254,0.96) 25%, rgba(231,239,254,0.65) 38%, rgba(231,239,254,0.15) 48%, transparent 56%)",
               }}
             />
 
